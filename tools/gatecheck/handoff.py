@@ -179,7 +179,30 @@ def _gate1_gate2_errors(gate1: dict, gate2: dict) -> list[str]:
         errors.append("Gate 2 gate1_verdict_url is not the Gate 1 handoff_artifact.url")
     if gate2.get("verdict") == "PASS" and gate1.get("verdict") != "PASS":
         errors.append("Gate 2 PASS needs a Gate 1 PASS")
+    if _planner_codes(gate1, gate2):
+        errors.append(
+            "the Gate 2 worker is the Gate 1 worker. The planner does not code that plan "
+            "unless the Gate 1 verdict sets planner_may_code."
+        )
     return errors
+
+
+def _planner_codes(gate1: dict, gate2: dict) -> bool:
+    """True when the planner codes its plan and Gate 1 did not permit that.
+
+    On a gatekeeper packet and on an architecture packet, one agent plans and codes.
+    """
+    if _one_agent_packet(gate1):
+        return False
+    if _dict(gate1.get("planner_may_code")).get("allowed") is True:
+        return False
+    planner = _worker_id(gate1)
+    return planner is not None and planner == _worker_id(gate2)
+
+
+def _one_agent_packet(gate1: dict) -> bool:
+    """True for a gatekeeper packet and for an architecture packet."""
+    return _worker(gate1).get("role") in payloadrules.PRIVILEGED_ROLES
 
 
 def _gate2_gate3_errors(gate2: dict, gate3: dict) -> list[str]:
@@ -197,8 +220,12 @@ def _gate2_gate3_errors(gate2: dict, gate3: dict) -> list[str]:
     return errors
 
 
+def _worker(payload: dict) -> dict:
+    return _dict(_dict(payload.get("provenance")).get("worker"))
+
+
 def _worker_id(payload: dict) -> str | None:
-    agent_id = _dict(_dict(payload.get("provenance")).get("worker")).get("agent_id")
+    agent_id = _worker(payload).get("agent_id")
     return agent_id if isinstance(agent_id, str) else None
 
 

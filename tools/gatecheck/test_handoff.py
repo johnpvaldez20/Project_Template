@@ -33,6 +33,13 @@ PLAN_KEYS = (
     "architecture_change",
 )
 BRANCH = "pkt/PKT-0001-item-record"
+OWNER = {
+    "agent_id": "owner-example",
+    "role": "OWNER",
+    "runtime": "LOCAL",
+    "host": {"kind": "OWNER_MACHINE", "name": "owner-host"},
+    "model": {"provider": "HUMAN", "name": "owner"},
+}
 
 
 class ReadPayloadTest(unittest.TestCase):
@@ -278,6 +285,49 @@ class ChainTest(HandoffCase):
         gate2["violations"] = ["NOISY_DIFF"]
         gate2["overseer_critique"] = "The diff changes the format of lines that the plan does not name."
         self.assert_payload_fails("Gate 3 MERGE_APPROVED needs a Gate 2 PASS", gate2, self.gate3())
+
+    def test_planner_does_not_code_its_plan(self):
+        gate1 = self.gate1()
+        self.assert_payload_fails(
+            "The planner does not code that plan", gate1, self.coded_by_planner(gate1)
+        )
+
+    def test_gate1_can_let_the_planner_code(self):
+        gate1 = self.gate1()
+        gate1["planner_may_code"] = {
+            "allowed": True,
+            "reason": "The change is one line and no other coder is free.",
+        }
+        report = self.check(gate1, self.coded_by_planner(gate1))
+        self.assertTrue(report.is_clean(), str(report))
+
+    def test_permission_that_is_not_allowed_does_not_count(self):
+        gate1 = self.gate1()
+        gate1["planner_may_code"] = {
+            "allowed": False,
+            "reason": "The gatekeeper did not give the permission.",
+        }
+        self.assert_payload_fails(
+            "The planner does not code that plan", gate1, self.coded_by_planner(gate1)
+        )
+
+    def test_planner_permission_needs_a_reason(self):
+        gate1 = self.gate1()
+        gate1["planner_may_code"] = {"allowed": True, "reason": "Short."}
+        self.assert_payload_fails("$/planner_may_code/reason: shorter than 30", gate1)
+
+    def test_gatekeeper_packet_has_one_agent_that_plans_and_codes(self):
+        gate1, gate2 = self.gate1(), self.gate2()
+        for payload in (gate1, gate2):
+            payload["provenance"]["worker"] = copy.deepcopy(payload["provenance"]["author"])
+            payload["provenance"]["author"] = copy.deepcopy(OWNER)
+        report = self.check(gate1, gate2)
+        self.assertTrue(report.is_clean(), str(report))
+
+    def coded_by_planner(self, gate1: dict) -> dict:
+        gate2 = self.gate2()
+        gate2["provenance"]["worker"]["agent_id"] = gate1["provenance"]["worker"]["agent_id"]
+        return gate2
 
     def test_one_payload_for_each_gate(self):
         self.assert_payload_fails("two G2_CODING payloads", self.gate2(), self.gate2())

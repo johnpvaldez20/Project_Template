@@ -92,6 +92,7 @@ It fails when a planned regression test is not in the tree.
 18. Each source file in a layer follows `architecture.import_rules`.
 19. The tree has no forbidden construct from the project file.
 20. The tree has no environment file and no text with the shape of a secret.
+21. The coder is not the planner, unless the Gate 1 verdict permits it.
 
 ## Modules
 

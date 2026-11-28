@@ -174,7 +174,17 @@
       "uniqueItems": true,
       "items": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" }
     },
-    "architecture_change": { "type": "boolean" }
+    "architecture_change": { "type": "boolean" },
+    "planner_may_code": {
+      "type": "object",
+      "required": ["allowed", "reason"],
+      "additionalProperties": false,
+      "description": "The gatekeeper lets the planner code this plan. Without it, the Gate 2 worker is not the Gate 1 worker. The checker applies the rule when it gets the two payloads together.",
+      "properties": {
+        "allowed": { "type": "boolean" },
+        "reason": { "type": "string", "minLength": 30 }
+      }
+    }
   },
   "allOf": [
     {

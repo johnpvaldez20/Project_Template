@@ -104,5 +104,6 @@ The set `chain` is the full chain of one packet.
 | Invalid file | The defect |
 |---|---|
 | `gate1-pass-scope-differs-from-the-packet` | The Gate 1 PASS lists a file that the packet file does not list |
+| `gate2-coder-is-the-planner` | The coder of Gate 2 is the planner of Gate 1, and Gate 1 did not permit it |
 | `gate3-head-differs-from-gate2` | Gate 3 judges a head SHA that Gate 2 did not judge |
 | `gate3-qa-worker-is-the-coder` | The QA worker of Gate 3 is the coder of Gate 2 |

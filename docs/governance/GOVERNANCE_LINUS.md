@@ -118,6 +118,11 @@ The merger on a Gate 3 payload is not the worker.
 The checker rejects a payload that breaks one of these rules.
 The Gate 3 worker is not the Gate 2 worker.
 The checker applies that rule when it gets the two payloads together.
+The Gate 2 worker is not the Gate 1 worker.
+The gatekeeper can permit it. The Gate 1 verdict then sets `planner_may_code.allowed` true.
+It gives a reason of at least 30 characters.
+The checker applies that rule when it gets the Gate 1 payload and the Gate 2 payload together.
+A gatekeeper packet and an architecture packet are exempt. One agent plans and codes such a packet.
 
 On a gatekeeper packet, the gatekeeper is the worker. The owner signs those verdicts.
 On an architecture packet, the owner is the worker. The gatekeeper signs those verdicts.
