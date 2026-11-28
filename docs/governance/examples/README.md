@@ -169,3 +169,54 @@ flowchart TD
 | `gate2-reject-at-the-round-limit-without-a-next-step` | Reject in round 2 with no `next_step` while `policy.gate2_round_limit` is 2 |
 | `gate2-reject-at-the-round-limit-stays-in-its-lane` | Reject in round 2 that orders `SAME_LANE` |
 | `gate3-author-is-a-human-gatekeeper` | A human with the role GATEKEEPER signs in place of Gate 3. Only the owner can do that |
+
+### Set `fleet-ideal`
+
+The set `fleet-ideal` is the chain of one packet in a fleet with four coder lanes.
+The gates have the same model families as in `fleet-minimum`. Only the lanes and the router change.
+The packet needs the capability `DISPLAY`. Only the lane `local-lane-01` provides it.
+The local coders use an engine in `hosts.local_engines`.
+
+| Job | Model family |
+|---|---|
+| Gate 1 | `vendor-a/model-a` |
+| Plan and Gate 2 | `vendor-b/model-b` |
+| Red tests and Gate 3 | `vendor-c/model-c` |
+| Code, lane `local-lane-01`, provides `DISPLAY` | `vendor-e/model-e` |
+| Code, lane `local-lane-02` | `vendor-f/model-f` |
+| Code, lane `local-lane-03` | `vendor-g/model-g` |
+| Code, lane `cloud-lane-01` | `vendor-d/model-d` |
+| Router, in the cloud | `vendor-h/model-h` |
+
+```mermaid
+flowchart TD
+    Request[Owner request] --> PlanStep["Plan: model b writes the packet"]
+    PlanStep --> TestStep["Red tests: model c writes them"]
+    TestStep --> Gate1["Gate 1: model a judges the plan and the tests"]
+    Gate1 -->|"REJECT with a cut"| PlanStep
+    Gate1 -->|"PASS, hash recorded"| RouterStep["Router: script and cloud model h"]
+    subgraph lanes [Coder lanes]
+        LocalA["local-lane-01: model e"]
+        LocalB["local-lane-02: model f"]
+        LocalC["local-lane-03: model g"]
+        CloudCoder["cloud-lane-01: model d"]
+    end
+    RouterStep --> LocalA
+    RouterStep --> LocalB
+    RouterStep --> LocalC
+    RouterStep --> CloudCoder
+    LocalA --> Gate2["Gate 2: model b judges the diff"]
+    LocalB --> Gate2
+    LocalC --> Gate2
+    CloudCoder --> Gate2
+    Gate2 -->|"reject, or move to a later lane"| RouterStep
+    Gate2 -->|"round limit: plan again"| PlanStep
+    Gate2 -->|PASS| Gate3["Gate 3: model c checks the hash and the CI run"]
+    Gate3 -->|reject| RouterStep
+    Gate3 -->|MERGE_APPROVED| MainBranch[main]
+```
+
+| Invalid file | The defect |
+|---|---|
+| `gate2-local-lane-does-not-provide-the-capability` | The coder is on `local-lane-02`. That lane does not provide `DISPLAY` |
+| `gate2-cloud-lane-takes-a-local-packet` | The coder is on the cloud lane. The packet lane has runtime `LOCAL` |

@@ -23,6 +23,7 @@ SPDX-License-Identifier: LicenseRef-UNSET
 | `examples/invalid/` | Payloads that must be rejected. |
 | `examples/chain/` | An example set. It holds its own project values and the full chain of one packet. |
 | `examples/fleet-minimum/` | An example set. The chain of one packet in a fleet of four model families. |
+| `examples/fleet-ideal/` | An example set. The chain of one packet in a fleet with three local lanes and one cloud lane. |
 | `examples/architecture.json` | The architecture block that the examples use. |
 | `examples/fixtures/` | The catalog that the examples use. |
 

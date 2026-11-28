@@ -1,0 +1,55 @@
+{
+  "hosts": {
+    "local_engines": [
+      "LLAMA_CPP"
+    ]
+  },
+  "policy": {
+    "locked_tests": true,
+    "model_independence": true,
+    "gate2_round_limit": 2
+  },
+  "fleet": {
+    "gates": {
+      "G1": "vendor-a/model-a",
+      "G2": "vendor-b/model-b",
+      "G3": "vendor-c/model-c"
+    },
+    "lanes": [
+      {
+        "id": "local-lane-01",
+        "runtime": "LOCAL",
+        "host_kind": "OWNER_MACHINE",
+        "family": "vendor-e/model-e",
+        "provides": [
+          "DISPLAY"
+        ]
+      },
+      {
+        "id": "local-lane-02",
+        "runtime": "LOCAL",
+        "host_kind": "OWNER_MACHINE",
+        "family": "vendor-f/model-f",
+        "provides": []
+      },
+      {
+        "id": "local-lane-03",
+        "runtime": "LOCAL",
+        "host_kind": "OWNER_MACHINE",
+        "family": "vendor-g/model-g",
+        "provides": []
+      },
+      {
+        "id": "cloud-lane-01",
+        "runtime": "CLOUD",
+        "host_kind": "CURSOR_CLOUD",
+        "family": "vendor-d/model-d",
+        "provides": []
+      }
+    ],
+    "router": {
+      "runtime": "CLOUD",
+      "family": "vendor-h/model-h"
+    }
+  }
+}

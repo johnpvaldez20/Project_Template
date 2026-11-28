@@ -35,6 +35,10 @@ The title starts with the packet id.
 }
 ```
 
+Add `"family"` to `model` when the project uses model families.
+Add `"engine"` to `model` when a local engine runs the model.
+With a fleet, the coder must agree with one lane of `fleet.lanes`.
+
 ## Scope
 
 - [ ] The `scope` check is green on this head. It measures the base, the file list, and the planned tests.
