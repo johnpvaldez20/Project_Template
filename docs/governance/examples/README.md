@@ -103,6 +103,7 @@ The set `chain` is the full chain of one packet.
 The packet locks its tests. Its project values set `policy.locked_tests` true.
 Each agent declares a model family. The project values set `policy.model_independence` true.
 One family signs the gates. One family writes the plan and the tests. One family writes the code.
+The coder runs on the owner machine with an engine in `hosts.local_engines`.
 
 | Invalid file | The defect |
 |---|---|
@@ -113,6 +114,7 @@ One family signs the gates. One family writes the plan and the tests. One family
 | `gate1-judge-is-the-test-author` | The author of the Gate 1 verdict wrote the tests |
 | `gate2-coder-is-the-planner` | The coder of Gate 2 is the planner of Gate 1, and Gate 1 did not permit it |
 | `gate2-coder-without-a-model-family` | The coder declares no model family while `policy.model_independence` is true |
+| `gate2-local-engine-claims-cloud-runtime` | An engine in `hosts.local_engines` with runtime CLOUD |
 | `gate2-judge-has-the-family-of-the-coder` | The author of the Gate 2 verdict has the model family of the coder |
 | `gate2-coder-is-the-test-author` | The coder of Gate 2 wrote the locked tests |
 | `gate3-judge-has-the-family-of-the-coder` | The author of the Gate 3 verdict has the model family of the coder |

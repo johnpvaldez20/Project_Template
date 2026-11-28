@@ -1,4 +1,9 @@
 {
+  "hosts": {
+    "local_engines": [
+      "LLAMA_CPP"
+    ]
+  },
   "policy": {
     "locked_tests": true,
     "model_independence": true

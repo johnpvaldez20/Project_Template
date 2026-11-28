@@ -53,6 +53,11 @@
       "type": "string",
       "enum": ["ANTHROPIC", "OPENAI", "GOOGLE", "XAI", "CURSOR", "OLLAMA", "HUMAN", "OTHER"]
     },
+    "engine": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$",
+      "description": "The program that runs the model. It is not the maker of the model. The project file lists each engine that runs only on the owner machine."
+    },
     "model_family": {
       "type": "string",
       "pattern": "^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)?$",
@@ -88,6 +93,7 @@
             "provider": { "$ref": "#/$defs/model_provider" },
             "name": { "type": "string", "minLength": 1 },
             "family": { "$ref": "#/$defs/model_family" },
+            "engine": { "$ref": "#/$defs/engine" },
             "settings": {
               "type": "object",
               "additionalProperties": true,

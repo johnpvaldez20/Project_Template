@@ -124,7 +124,13 @@
       "properties": {
         "local_kinds": { "$ref": "#/$defs/host_kinds" },
         "cloud_kinds": { "$ref": "#/$defs/host_kinds" },
-        "ci_kinds": { "$ref": "#/$defs/host_kinds" }
+        "ci_kinds": { "$ref": "#/$defs/host_kinds" },
+        "local_engines": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/engine" },
+          "description": "Optional. Engines that run only on the owner machine. An agent that names one of them in model.engine must have runtime LOCAL."
+        }
       }
     },
     "ci": {

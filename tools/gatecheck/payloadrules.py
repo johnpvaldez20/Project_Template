@@ -289,6 +289,9 @@ def _agent_errors(agent: dict, project: dict, label: str) -> list[str]:
         errors.append(f"{label} host kind {kind} does not match runtime {runtime}")
     if _dict(agent.get("model")).get("provider") == "OLLAMA" and runtime != "LOCAL":
         errors.append(f"{label} claims an OLLAMA model outside LOCAL runtime")
+    engine = _dict(agent.get("model")).get("engine")
+    if engine in project["hosts"].get("local_engines", []) and runtime != "LOCAL":
+        errors.append(f"{label} names the local engine {engine} outside LOCAL runtime")
     section = PRIVILEGED_ROLES.get(agent.get("role"))
     if section is not None:
         pattern = project[section]["agent_id_pattern"]

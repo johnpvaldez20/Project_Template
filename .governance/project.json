@@ -57,7 +57,8 @@
   "hosts": {
     "local_kinds": ["OWNER_MACHINE"],
     "cloud_kinds": ["CURSOR_CLOUD"],
-    "ci_kinds": ["GITHUB_ACTIONS"]
+    "ci_kinds": ["GITHUB_ACTIONS"],
+    "local_engines": ["OLLAMA", "LLAMA_CPP", "LM_STUDIO", "MLX", "VLLM"]
   },
   "ci": {
     "workflow_file": "ci.yml",

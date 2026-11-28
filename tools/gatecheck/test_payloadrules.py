@@ -429,6 +429,47 @@ class LockedEvidenceTest(LockedTestsCase):
         self.assertEqual(self.errors(payload, values=LOCKED), [])
 
 
+ENGINES = {"hosts": {"local_engines": ["LLAMA_CPP"]}}
+
+
+class EngineTest(repo_fixture.ExampleCase):
+    """An engine in hosts.local_engines runs only on the owner machine."""
+
+    def coded_with(self, engine: str, local: bool) -> dict:
+        payload = self.example("gate2-pass")
+        worker = payload["provenance"]["worker"]
+        worker["model"] = {"provider": "OTHER", "name": "model-c", "engine": engine}
+        if local:
+            worker["runtime"] = "LOCAL"
+            worker["host"]["kind"] = "OWNER_MACHINE"
+        return payload
+
+    def test_local_engine_outside_local_runtime_is_rejected(self):
+        self.assert_rejected(
+            self.coded_with("LLAMA_CPP", local=False),
+            "worker names the local engine LLAMA_CPP outside LOCAL runtime",
+            values=ENGINES,
+        )
+
+    def test_local_engine_on_the_owner_machine_passes(self):
+        self.assertEqual(self.errors(self.coded_with("LLAMA_CPP", local=True), values=ENGINES), [])
+
+    def test_engine_that_is_not_in_the_list_can_run_in_the_cloud(self):
+        self.assertEqual(self.errors(self.coded_with("OTHER_ENGINE", local=False), values=ENGINES), [])
+
+    def test_project_without_the_list_has_no_engine_rule(self):
+        self.assertEqual(self.errors(self.coded_with("LLAMA_CPP", local=False)), [])
+
+    def test_engine_name_is_upper_case(self):
+        self.assert_rejected(
+            self.coded_with("llama_cpp", local=True),
+            "$/provenance/worker/model/engine: does not match pattern",
+        )
+
+    def test_template_lists_its_local_engines(self):
+        self.assertIn("LLAMA_CPP", self.project["hosts"]["local_engines"])
+
+
 INDEPENDENT = {"policy": {"model_independence": True}}
 
 

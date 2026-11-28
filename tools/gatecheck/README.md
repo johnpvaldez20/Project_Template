@@ -99,6 +99,7 @@ It then fails when no file is under those paths.
 23. A Gate 3 approval has the tests hash of the red run, and the hash that Gate 1 recorded.
 24. The test author is not the coder. The test author is not the author of the Gate 1 verdict.
 25. With `policy.model_independence`, no model family judges its own work.
+26. An engine in `hosts.local_engines` has runtime `LOCAL`.
 
 ## Modules
 

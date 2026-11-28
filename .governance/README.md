@@ -61,6 +61,7 @@ A template has no language, no pin file, no scanner, no report, and no forbidden
 | `hosts.local_kinds` | Host kinds allowed when runtime is `LOCAL`. |
 | `hosts.cloud_kinds` | Host kinds allowed when runtime is `CLOUD`. |
 | `hosts.ci_kinds` | Host kinds allowed when runtime is `GITHUB_ACTIONS`. |
+| `hosts.local_engines` | Optional. Engines that run only on the owner machine. An agent that names one of them in `model.engine` must have runtime `LOCAL`. |
 | `ci.workflow_file` | Workflow file name under `.github/workflows/`. |
 | `ci.job_name` | Required status check name. The workflow job and the ruleset file use this name. |
 | `ci.required_checks` | Step names that a Gate 3 approval must include. |

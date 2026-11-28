@@ -107,6 +107,8 @@ The author is the agent that wrote the payload.
 The worker is the agent whose work the payload judges.
 Each actor has `agent_id`, `role`, `runtime`, `host`, `model`, and `tool`.
 The checker rejects an OLLAMA model that claims runtime CLOUD.
+An agent can name `model.engine`. The engine is the program that runs the model.
+The checker rejects an engine in `hosts.local_engines` that claims a runtime other than LOCAL.
 The checker rejects a host kind that the project file does not allow for that runtime.
 The checker rejects a GATEKEEPER id that misses `gatekeeper.agent_id_pattern`.
 The checker rejects an OWNER id that misses `owner.agent_id_pattern`.

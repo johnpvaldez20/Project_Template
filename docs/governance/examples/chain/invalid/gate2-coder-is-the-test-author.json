@@ -34,7 +34,8 @@
       "model": {
         "provider": "OTHER",
         "name": "model-c",
-        "family": "vendor-c/model-c"
+        "family": "vendor-c/model-c",
+        "engine": "LLAMA_CPP"
       },
       "tool": {
         "name": "OTHER"

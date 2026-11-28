@@ -60,6 +60,7 @@ You choose the SPDX id. Put the text in `LICENSES/`.
 3. List packet-amendment patterns in `scope.amendment_path_patterns`.
 4. List command prefixes in `verification.command_prefixes`.
 5. List local-only lane capabilities in `lane.local_only_requires`.
+   List each engine that runs only on the owner machine in `hosts.local_engines`.
 6. Set `ci.job_name` to the required check name.
 7. Put that same name on the workflow job and in `.github/rulesets/main.json`.
 8. Set `ci.required_checks` and `ci.check_commands`.
