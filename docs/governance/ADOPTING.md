@@ -221,6 +221,16 @@ The owner does the steps in `OWNER_SETUP.md`.
 Those steps import the ruleset, create the labels, and limit the workflows.
 The checker cannot do them. The checker cannot see if they are done.
 
+## Move a project from 2.0.0 to 2.1.0
+
+1. Copy `docs/governance/`, `tools/gatecheck/`, and the `.github/` templates from the template.
+2. Set `schema_version` to `2.1.0` in `.governance/project.json`.
+3. Run the gate checker. An old packet file and an old verdict stay valid.
+4. Add each optional field that you want. The field notes are in `.governance/README.md`.
+5. Put the `scope` step before each test step in the workflow before you lock the tests.
+
+Each field of 2.1.0 is optional. A policy that the project file does not set is off.
+
 ## Packet ids in examples
 
 Example files use `{{packet:0003}}`.
