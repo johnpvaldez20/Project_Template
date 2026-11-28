@@ -130,6 +130,22 @@ The other family then writes the plan and the tests, and does Gate 2 and Gate 3.
 A human gatekeeper satisfies the rule for the gates that the human signs.
 The checker compares the declared text. It cannot prove which model ran.
 
+## Set the fleet
+
+A fleet gives each gate to one model family and gives the code to other families.
+Do this section only when you have four model families or more.
+
+1. Set `policy.model_independence` true.
+2. Set `fleet.gates.G1`, `G2`, and `G3` to three different model families.
+3. List each coder lane in `fleet.lanes`. No lane has the family of a gate.
+4. Put the lanes in the order of preference.
+5. Let a gate model write the plan or the tests. A gate model does not write product code.
+6. Record the runtime of the router in `fleet.router`.
+
+The author of each verdict then has the family of its gate, or the author is the owner.
+The example sets `fleet-minimum` and `fleet-ideal` in `docs/governance/examples/` show two fleets.
+The field notes are in `.governance/README.md`.
+
 ## Set the forbidden constructs
 
 `policy.forbidden_constructs` is empty in the template.
@@ -221,15 +237,16 @@ The owner does the steps in `OWNER_SETUP.md`.
 Those steps import the ruleset, create the labels, and limit the workflows.
 The checker cannot do them. The checker cannot see if they are done.
 
-## Move a project from 2.0.0 to 2.1.0
+## Move a project to a new version
+
 
 1. Copy `docs/governance/`, `tools/gatecheck/`, and the `.github/` templates from the template.
-2. Set `schema_version` to `2.1.0` in `.governance/project.json`.
+2. Set `schema_version` in `.governance/project.json` to the current version. The checker names it.
 3. Run the gate checker. An old packet file and an old verdict stay valid.
 4. Add each optional field that you want. The field notes are in `.governance/README.md`.
 5. Put the `scope` step before each test step in the workflow before you lock the tests.
 
-Each field of 2.1.0 is optional. A policy that the project file does not set is off.
+Each field of 2.1.0 and of 2.1.1 is optional. A policy that the project file does not set is off.
 
 ## Packet ids in examples
 

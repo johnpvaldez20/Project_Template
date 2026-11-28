@@ -131,3 +131,38 @@ The project values set `policy.packet_limits`. The plan is in those limits.
 | `packet-ready-without-test-paths` | READY packet with no `test_paths` while `policy.locked_tests` is true |
 | `gate3-head-differs-from-gate2` | Gate 3 judges a head SHA that Gate 2 did not judge |
 | `gate3-qa-worker-is-the-coder` | The QA worker of Gate 3 is the coder of Gate 2 |
+
+### Set `fleet-minimum`
+
+The set `fleet-minimum` is the chain of one packet in a fleet of four model families.
+Its project values have the `fleet` block. A fifth, local model is the router.
+
+| Job | Model family |
+|---|---|
+| Gate 1 | `vendor-a/model-a` |
+| Plan and Gate 2 | `vendor-b/model-b` |
+| Red tests and Gate 3 | `vendor-c/model-c` |
+| Code, lane `cloud-lane-01` | `vendor-d/model-d` |
+| Router | `vendor-e/model-e` |
+
+```mermaid
+flowchart TD
+    Request[Owner request] --> PlanStep["Plan: model b writes the packet"]
+    PlanStep --> TestStep["Red tests: model c writes them"]
+    TestStep --> Gate1["Gate 1: model a judges the plan and the tests"]
+    Gate1 -->|"REJECT with a cut"| PlanStep
+    Gate1 -->|"PASS, hash recorded"| RouterStep["Router: script and local model e"]
+    RouterStep --> CloudCoder["Cloud coder: model d writes the product code"]
+    CloudCoder --> Gate2["Gate 2: model b judges the diff"]
+    Gate2 -->|reject| CloudCoder
+    Gate2 -->|PASS| Gate3["Gate 3: model c checks the hash and the CI run"]
+    Gate3 -->|reject| CloudCoder
+    Gate3 -->|MERGE_APPROVED| MainBranch[main]
+```
+
+| Invalid file | The defect |
+|---|---|
+| `gate1-author-does-not-have-the-gate1-seat` | The author of the Gate 1 verdict does not have the family of Gate 1 |
+| `gate2-coder-has-the-family-of-a-gate` | The coder has the model family of Gate 3 |
+| `gate2-coder-is-on-a-host-that-is-not-a-lane` | The coder has the family of a lane and another host |
+| `gate3-author-is-a-human-gatekeeper` | A human with the role GATEKEEPER signs in place of Gate 3. Only the owner can do that |

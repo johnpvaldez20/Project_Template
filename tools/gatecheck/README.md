@@ -122,6 +122,9 @@ It fails when the branch is above a limit of `policy.packet_limits` and the pack
 27. The ledger of deferred work matches its schema. An item is not also a packet file.
 28. Each deferred item of a packet is in the ledger, or it is a packet file.
 29. A final plan and a packet branch are in the limits of `policy.packet_limits`, or the packet has a `size_waiver`.
+30. With a fleet, the three gates have three model families. No coder lane has the family of a gate.
+31. With a fleet, the author of a verdict has the family of its gate, or the author is the owner.
+32. With a fleet, the coder agrees with one lane, and that lane can take the packet.
 
 ## Modules
 

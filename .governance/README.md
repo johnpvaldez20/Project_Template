@@ -26,7 +26,7 @@ A template has no language, no pin file, no scanner, no report, and no forbidden
 
 | Field | Placeholder | Meaning |
 |---|---|---|
-| `schema_version` | `2.1.0` | Schema set version. It equals the last version in the `schema_version` list of `common.schema.json`. A payload can name an older version in that list. |
+| `schema_version` | `2.1.1` | Schema set version. It equals the last version in the `schema_version` list of `common.schema.json`. A payload can name an older version in that list. |
 | `project.name` | `PROJECT-NAME` | Short name. The checker does not compare prose to this field. |
 | `project.full_name` | `Replace with the full project name` | Display name. |
 | `project.version` | `0.0.0` | Version string. The checker does not read it. |
@@ -101,6 +101,34 @@ An example of a forbidden construct:
   "pattern": "\\bTODO\\b",
   "paths": ["src/"],
   "reason": "Open an issue. Do not leave a note in the code."
+}
+```
+
+## Fleet
+
+The `fleet` block is optional. Without it, the checker applies no fleet rule.
+A fleet needs `policy.model_independence` true.
+
+| Field | Meaning |
+|---|---|
+| `fleet.gates.G1`, `G2`, `G3` | The model family of each gate. The three families are different. The author of a verdict has the family of its gate, or the author is the owner. |
+| `fleet.lanes[].id` | Lane id, for example `cloud-lane-01`. The id starts with the runtime in lower case. |
+| `fleet.lanes[].runtime` | `LOCAL` or `CLOUD`. |
+| `fleet.lanes[].host_kind` | A host kind that the `hosts` block allows for that runtime. |
+| `fleet.lanes[].family` | The model family of the coder of that lane. It is not the family of a gate. |
+| `fleet.lanes[].provides` | Capabilities of the lane. A lane takes a packet when it provides each capability in `lane.requires` of the packet. |
+| `fleet.router` | Optional. The runtime and the model family of the router. The checker applies no rule to it. |
+
+The order of `fleet.lanes` is the order of preference.
+
+```json
+"fleet": {
+  "gates": { "G1": "vendor-a/model-a", "G2": "vendor-b/model-b", "G3": "vendor-c/model-c" },
+  "lanes": [
+    { "id": "local-lane-01", "runtime": "LOCAL", "host_kind": "OWNER_MACHINE", "family": "vendor-e/model-e", "provides": ["DISPLAY"] },
+    { "id": "cloud-lane-01", "runtime": "CLOUD", "host_kind": "CURSOR_CLOUD", "family": "vendor-d/model-d", "provides": [] }
+  ],
+  "router": { "runtime": "LOCAL", "family": "vendor-e/model-e" }
 }
 ```
 

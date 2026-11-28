@@ -20,6 +20,7 @@ PLACEHOLDER_IDENTITY = {
     "owner_login": "replace-me",
 }
 UNSET_LANGUAGE = "undecided"
+OPTIONAL_BLOCKS = ("fleet",)
 OPTIONAL_VALUES = {
     "hosts": ("local_engines",),
     "policy": ("locked_tests", "model_independence", "packet_limits"),
@@ -68,7 +69,7 @@ def plain(project: dict) -> dict:
     The examples do not follow the optional policies of a project.
     An example set names the values that it needs.
     """
-    copy = dict(project)
+    copy = {key: value for key, value in project.items() if key not in OPTIONAL_BLOCKS}
     for section, names in OPTIONAL_VALUES.items():
         copy[section] = {
             key: value for key, value in project[section].items() if key not in names
@@ -123,6 +124,7 @@ def semantic_errors(project: dict) -> list[str]:
         + _construct_errors(project)
         + _protection_errors(project)
         + _ledger_errors(project)
+        + fleet_errors(project)
         + _identity_errors(project)
     )
 
@@ -308,6 +310,50 @@ def _ledger_errors(project: dict) -> list[str]:
         "architecture.deferred_ledger must match scope.amendment_path_patterns. "
         "A worker packet must not change the ledger."
     ]
+
+
+def fleet_errors(project: dict) -> list[str]:
+    """Rules on the fleet block: three different gates, and no coder lane with a gate family."""
+    fleet = project.get("fleet")
+    if fleet is None:
+        return []
+    errors: list[str] = []
+    seats = set(fleet["gates"].values())
+    if len(seats) < len(fleet["gates"]):
+        errors.append(
+            "fleet.gates needs three different model families. One model does not have two gates."
+        )
+    if project["policy"].get("model_independence") is not True:
+        errors.append(
+            "fleet needs policy.model_independence true. The gates use the model families."
+        )
+    errors.extend(_lane_list_errors(fleet["lanes"], seats, project))
+    return errors
+
+
+def _lane_list_errors(lanes: list[dict], seats: set[str], project: dict) -> list[str]:
+    kinds = {"LOCAL": project["hosts"]["local_kinds"], "CLOUD": project["hosts"]["cloud_kinds"]}
+    local_only = set(project["lane"]["local_only_requires"])
+    errors: list[str] = []
+    seen: set[str] = set()
+    for lane in lanes:
+        label = f"fleet lane {lane['id']}"
+        runtime = lane["runtime"]
+        if lane["id"] in seen:
+            errors.append(f"{label} is in the list twice")
+        seen.add(lane["id"])
+        if not lane["id"].startswith(runtime.lower() + "-"):
+            errors.append(f"{label} has runtime {runtime}. Its id must start with {runtime.lower()}-")
+        if lane["family"] in seats:
+            errors.append(
+                f"{label} has the model family of a gate ({lane['family']}). "
+                "A gate model writes no product code."
+            )
+        if lane["host_kind"] not in kinds[runtime]:
+            errors.append(f"{label} host kind {lane['host_kind']} does not match runtime {runtime}")
+        if runtime != "LOCAL" and local_only & set(lane["provides"]):
+            errors.append(f"{label} is not LOCAL but provides a local-only capability")
+    return errors
 
 
 def _identity_errors(project: dict) -> list[str]:

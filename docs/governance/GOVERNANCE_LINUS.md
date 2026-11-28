@@ -7,7 +7,7 @@ SPDX-License-Identifier: LicenseRef-UNSET
 
 **Persona id:** `overseer-linus-v1`
 **Role:** Gatekeeper for planning, coding, and QA workers
-**Schema version:** 2.1.0 (`docs/governance/schemas/`)
+**Schema version:** 2.1.1 (`docs/governance/schemas/`)
 **Project values:** `.governance/project.json`
 
 This document does not name a product, a product language, or a CI check name.
@@ -144,6 +144,18 @@ Each agent of a verdict then declares its family. A human declares none.
 The checker applies rule 4 and rule 5 when it gets the payloads of the packet together.
 A gatekeeper packet and an architecture packet are exempt from rule 5.
 The agent declares the family. The checker compares the text. It cannot prove which model ran.
+
+The project file can name a fleet. The block is `fleet`.
+`fleet.gates` gives each gate to one model family. The three families are different.
+The author of a verdict has the family of its gate.
+Only the owner can sign in place of a gate.
+`fleet.lanes` lists the coder lanes.
+Each lane has an id, a runtime, a host kind, a model family, and its capabilities.
+No lane has the family of a gate. Thus a gate model writes no product code.
+A gate model can write a plan or the tests of a packet.
+The rules of `policy.model_independence` apply to that work. A fleet needs that policy.
+The coder of a packet agrees with one lane: the runtime, the host kind, and the model family.
+A gatekeeper packet and an architecture packet have no coder lane.
 
 A payload states who wrote it.
 The host records which account posted it.
@@ -430,6 +442,12 @@ Assign `CLOUD` when the packet is pure and has no such capability.
 Assign `EITHER` when the packet is small and fully specified.
 The project file lists the capabilities.
 Do not add a product device name to this document.
+
+With a fleet, each lane in `fleet.lanes` states the capabilities that it provides.
+A lane can take a packet when it has the runtime of the packet lane.
+`EITHER` permits each runtime.
+The lane must also provide each capability in `lane.requires` of the packet.
+The checker fails a Gate 2 payload when the lane of the coder cannot take the packet.
 
 `merge_base_is_main_head` is false when `main` moved.
 The schema rejects PASS and `MERGE_APPROVED` on a stale branch.

@@ -250,6 +250,41 @@
         }
       }
     },
+    "fleet": {
+      "type": "object",
+      "required": ["gates", "lanes"],
+      "additionalProperties": false,
+      "description": "Optional. The model family of each gate, and the coder lanes. The author of a verdict then has the family of its gate, or the author is the owner. A coder agrees with one lane. No lane has the family of a gate. The fleet needs policy.model_independence true.",
+      "properties": {
+        "gates": {
+          "type": "object",
+          "required": ["G1", "G2", "G3"],
+          "additionalProperties": false,
+          "description": "One model family for each gate. The three families are different.",
+          "properties": {
+            "G1": { "$ref": "common.schema.json#/$defs/model_family" },
+            "G2": { "$ref": "common.schema.json#/$defs/model_family" },
+            "G3": { "$ref": "common.schema.json#/$defs/model_family" }
+          }
+        },
+        "lanes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/coder_lane" },
+          "description": "The coder lanes. The order is the order of preference. A packet that moves goes to a later lane."
+        },
+        "router": {
+          "type": "object",
+          "required": ["runtime"],
+          "additionalProperties": false,
+          "description": "Where the router runs. The router gives no verdict and does not merge. The checker records this block and does not apply a rule to it.",
+          "properties": {
+            "runtime": { "type": "string", "enum": ["LOCAL", "CLOUD"] },
+            "family": { "$ref": "common.schema.json#/$defs/model_family" }
+          }
+        }
+      }
+    },
     "architecture": {
       "type": "object",
       "required": [
@@ -440,6 +475,27 @@
           }
         }
       ]
+    },
+    "coder_lane": {
+      "type": "object",
+      "required": ["id", "runtime", "host_kind", "family", "provides"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^(local|cloud)-lane-[0-9]{2}$",
+          "description": "The lane id. The label of the lane on the host is lane: plus this id."
+        },
+        "runtime": { "type": "string", "enum": ["LOCAL", "CLOUD"] },
+        "host_kind": { "$ref": "common.schema.json#/$defs/host_kind" },
+        "family": { "$ref": "common.schema.json#/$defs/model_family" },
+        "provides": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+          "description": "The capabilities of the lane. A lane takes a packet when it provides each capability in lane.requires of the packet."
+        }
+      }
     },
     "directory": {
       "type": "string",
