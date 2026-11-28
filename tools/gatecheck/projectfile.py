@@ -11,6 +11,7 @@ The gate checker applies the schema first. Then it applies these rules.
 from __future__ import annotations
 
 import re
+from typing import Any
 
 PLACEHOLDER_IDENTITY = {
     "name": "PROJECT-NAME",
@@ -31,6 +32,34 @@ def is_template(project: dict) -> bool:
     """True when each identity field still holds the template placeholder."""
     identity = project["project"]
     return all(identity.get(key) == value for key, value in PLACEHOLDER_IDENTITY.items())
+
+
+def expand_placeholders(value: Any, project: dict) -> Any:
+    """Replace project tokens. Examples stay free of a slug and a language id."""
+    repository = project["project"]["repository"]
+    base = f"https://github.com/{repository}"
+    prefix = project["packet"]["id_prefix"]
+    language = project.get("toolchain", {}).get("language", "undecided")
+
+    def one(text: str) -> str:
+        text = text.replace("{{repository}}", repository).replace("{{github_base}}", base)
+        text = text.replace("{{toolchain_language}}", language)
+        return re.sub(
+            r"\{\{packet:([0-9]{4,})\}\}",
+            lambda match: f"{prefix}-{match.group(1)}",
+            text,
+        )
+
+    def walk(node: Any) -> Any:
+        if isinstance(node, str):
+            return one(node)
+        if isinstance(node, list):
+            return [walk(item) for item in node]
+        if isinstance(node, dict):
+            return {key: walk(item) for key, item in node.items()}
+        return node
+
+    return walk(value)
 
 
 def plain(project: dict) -> dict:
@@ -93,6 +122,7 @@ def semantic_errors(project: dict) -> list[str]:
         + _import_rule_errors(project)
         + _construct_errors(project)
         + _protection_errors(project)
+        + _ledger_errors(project)
         + _identity_errors(project)
     )
 
@@ -264,6 +294,19 @@ def _protection_errors(project: dict) -> list[str]:
         f"{path} must match scope.protected_path_patterns"
         for path in governance_paths(project)
         if not path_is_protected(path, project)
+    ]
+
+
+def _ledger_errors(project: dict) -> list[str]:
+    """A worker packet must not change the ledger of deferred work."""
+    ledger = project["architecture"].get("deferred_ledger")
+    if ledger is None or path_is_protected(ledger, project):
+        return []
+    if any(re.search(pattern, ledger) for pattern in project["scope"]["amendment_path_patterns"]):
+        return []
+    return [
+        "architecture.deferred_ledger must match scope.amendment_path_patterns. "
+        "A worker packet must not change the ledger."
     ]
 
 

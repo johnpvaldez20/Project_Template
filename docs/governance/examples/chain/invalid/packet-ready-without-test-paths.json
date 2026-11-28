@@ -104,5 +104,8 @@
   ],
   "layer": "domain",
   "state_machines": [],
-  "architecture_change": false
+  "architecture_change": false,
+  "deferred_items": [
+    "{{packet:0042}}"
+  ]
 }

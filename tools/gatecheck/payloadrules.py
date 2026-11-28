@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 import architecture
+import deferred
 import projectfile
 
 VERDICT_GATES = ("G1_PLANNING", "G2_CODING", "G3_QA_MERGE")
@@ -39,6 +40,7 @@ def extra_errors(payload: dict, project: dict, root: Path | None = None) -> list
         errors.extend(_gate3_errors(payload, project))
     errors.extend(_toolchain_errors(payload, project))
     errors.extend(architecture.payload_errors(payload, project, root))
+    errors.extend(deferred.payload_errors(payload, project, root))
     return errors
 
 

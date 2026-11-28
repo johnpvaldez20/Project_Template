@@ -50,7 +50,7 @@ A template has no language, no pin file, no scanner, no report, and no forbidden
 |---|---|
 | `scope.allowed_top_level` | Top-level names that may exist in the repository. A file that Git ignores does not count. |
 | `scope.protected_path_patterns` | Paths that need `gatekeeper_packet` true, or a gatekeeper or owner worker on a verdict. The patterns must cover the gate documents, the schemas, the examples, the workflows, the project file, `CODEOWNERS`, and `tools/gatecheck/`. |
-| `scope.amendment_path_patterns` | Packet files. A worker may name only its own packet file. |
+| `scope.amendment_path_patterns` | Packet files and the ledger of deferred work. A worker may name only its own packet file. |
 | `verification.command_prefixes` | Allowed starts of a verification command. |
 | `lane.local_only_requires` | Capabilities that force lane runtime `LOCAL`. |
 
@@ -110,6 +110,7 @@ An example of a forbidden construct:
 | `architecture.document` | Human architecture page. Keep it aligned with the fixtures. |
 | `architecture.use_case_catalog` | JSON list of use cases. The schema is `use-cases.schema.json`. |
 | `architecture.state_machines` | JSON list of machines. The schema is `state-machines.schema.json`. |
+| `architecture.deferred_ledger` | Optional. JSON list of deferred work. The schema is `deferred.schema.json`. The path must match `scope.amendment_path_patterns` or a protected pattern. |
 | `architecture.change_paths` | Files that require `architecture_change` true and worker role `OWNER`. |
 | `architecture.layers` | Map from layer name to directory paths. Allowed files must match the packet layer. A layer can have more than one path, for example its test directory. |
 | `architecture.layer_exempt_prefixes` | Paths that are not in a layer. An entry that ends with `/` is a directory. Any other entry is one file. The import rules do not apply to these paths. |

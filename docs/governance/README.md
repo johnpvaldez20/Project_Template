@@ -18,6 +18,7 @@ SPDX-License-Identifier: LicenseRef-UNSET
 | `schemas/project.schema.json` | The project file `.governance/project.json`. |
 | `schemas/use-cases.schema.json` | The use-case catalog. |
 | `schemas/state-machines.schema.json` | The state-machine catalog. |
+| `schemas/deferred.schema.json` | The ledger of deferred work. |
 | `examples/valid/` | Payloads that must validate. |
 | `examples/invalid/` | Payloads that must be rejected. |
 | `examples/chain/` | An example set. It holds its own project values and the full chain of one packet. |

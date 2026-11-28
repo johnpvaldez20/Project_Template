@@ -176,6 +176,29 @@
       "items": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" }
     },
     "architecture_change": { "type": "boolean" },
+    "scope_decision": {
+      "type": "object",
+      "required": ["keep", "defer"],
+      "additionalProperties": false,
+      "description": "A proposal to cut the plan. Only a REJECT has it. The planner then changes the packet file and records each deferred item in the ledger. The gatekeeper does not write the plan.",
+      "properties": {
+        "keep": { "type": "string", "minLength": 20 },
+        "defer": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["title", "reason", "unblock"],
+            "additionalProperties": false,
+            "properties": {
+              "title": { "type": "string", "minLength": 8, "maxLength": 100 },
+              "reason": { "type": "string", "minLength": 20 },
+              "unblock": { "type": "string", "minLength": 20 }
+            }
+          }
+        }
+      }
+    },
     "tests": {
       "type": "object",
       "required": ["hash", "red_run", "author"],
@@ -209,6 +232,7 @@
       "if": { "properties": { "verdict": { "const": "PASS" } }, "required": ["verdict"] },
       "then": {
         "required": ["use_cases", "layer"],
+        "not": { "required": ["scope_decision"] },
         "properties": {
           "use_cases": { "minItems": 1 },
           "subsystem_scope": {

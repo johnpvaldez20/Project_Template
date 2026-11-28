@@ -454,6 +454,111 @@ class ExampleSetTest(repo_fixture.RepoCopyCase):
         index.write_text(index.read_text(encoding="utf-8") + f"- `{stem}`\n", encoding="utf-8")
 
 
+class DeferredLedgerTest(repo_fixture.RepoCopyCase):
+    """Work that a plan left out stays in the ledger until a packet file takes its id."""
+
+    LEDGER = "docs/design/deferred.json"
+    PACKET = "docs/design/packets/PKT-0001.json"
+    ITEM = {
+        "id": "PKT-0002",
+        "title": "Export the item list to a file",
+        "reason": "The export needs a second layer and is not necessary for the record.",
+        "unblock": "The packet for the item record is merged and its test is green.",
+    }
+
+    def record(self, **changes) -> None:
+        item = dict(self.ITEM, **changes)
+        repo_fixture.edit_json(self.root, self.LEDGER, lambda ledger: ledger["deferred"].append(item))
+
+    def defer(self, *ids: str) -> None:
+        repo_fixture.edit_json(
+            self.root, self.PACKET, lambda packet: packet.update(deferred_items=list(ids))
+        )
+
+    def test_ledger_of_the_template_is_checked(self):
+        report = gatecheck.run(self.root)
+        self.assertIn(f"{self.LEDGER} is a correct ledger of deferred work (0 items)", report.passed)
+
+    def test_packet_can_defer_an_item_of_the_ledger(self):
+        self.record()
+        self.defer("PKT-0002")
+        self.assert_clean()
+
+    def test_packet_cannot_defer_an_item_that_is_not_recorded(self):
+        self.defer("PKT-0002")
+        self.assert_fails_with("deferred item PKT-0002 is not in the ledger and is not a packet file")
+
+    def test_deferred_item_can_be_a_packet_file(self):
+        packet = repo_fixture.read_json(self.root, self.PACKET)
+        packet["packet_id"] = "PKT-0002"
+        packet["subsystem_scope"]["depends_on_packets"] = ["PKT-0001"]
+        repo_fixture.write_json(self.root, "docs/design/packets/PKT-0002.json", packet)
+        self.defer("PKT-0002")
+        self.assert_clean()
+
+    def test_packet_cannot_defer_itself(self):
+        self.defer("PKT-0001")
+        self.assert_fails_with("deferred item PKT-0001 is the packet itself")
+
+    def test_item_of_the_ledger_must_not_be_a_packet_file(self):
+        self.record(id="PKT-0001")
+        self.assert_fails_with("deferred item PKT-0001 is also a packet file")
+
+    def test_item_must_not_be_in_the_ledger_twice(self):
+        self.record()
+        self.record()
+        self.assert_fails_with("deferred item PKT-0002 is in the ledger twice")
+
+    def test_item_needs_the_criteria_that_unblock_it(self):
+        self.record()
+        repo_fixture.edit_json(self.root, self.LEDGER, lambda ledger: ledger["deferred"][0].pop("unblock"))
+        self.assert_fails_with(f"{self.LEDGER}: $/deferred/0: missing required property unblock")
+
+    def test_item_must_cite_a_known_use_case(self):
+        self.record(use_cases=["UC-99"])
+        self.assert_fails_with("deferred item PKT-0002 cites the unknown use case UC-99")
+
+    def test_item_of_the_ledger_covers_its_use_case(self):
+        def second_use_case(catalog):
+            catalog["use_cases"].append(
+                dict(catalog["use_cases"][0], id="UC-02", constraint_test="item_list_is_exported")
+            )
+
+        repo_fixture.edit_json(self.root, "docs/design/fixtures/use-cases.json", second_use_case)
+        self.assert_fails_with("use case UC-02 is not cited by a packet")
+        self.record(use_cases=["UC-02"])
+        self.assert_clean()
+
+    def test_missing_ledger_file_fails(self):
+        (self.root / self.LEDGER).unlink()
+        self.assert_fails_with(f"missing deferred ledger {self.LEDGER}")
+
+    def test_project_without_a_ledger_passes(self):
+        repo_fixture.edit_json(
+            self.root,
+            ".governance/project.json",
+            lambda project: project["architecture"].pop("deferred_ledger"),
+        )
+        (self.root / self.LEDGER).unlink()
+        self.assert_clean()
+
+    def test_ledger_must_be_an_amendment_path(self):
+        repo_fixture.edit_json(
+            self.root,
+            ".governance/project.json",
+            lambda project: project["scope"].update(amendment_path_patterns=["^docs/design/packets/"]),
+        )
+        self.assert_fails_with("architecture.deferred_ledger must match scope.amendment_path_patterns")
+
+    def test_worker_packet_cannot_change_the_ledger(self):
+        repo_fixture.edit_json(
+            self.root,
+            self.PACKET,
+            lambda packet: packet["subsystem_scope"]["allowed_files"].append(self.LEDGER),
+        )
+        self.assert_fails_with(f"packet amendment path {self.LEDGER} requires gatekeeper_packet true")
+
+
 class ProjectFileTest(repo_fixture.RepoCopyCase):
     CONFIG = ".governance/project.json"
 

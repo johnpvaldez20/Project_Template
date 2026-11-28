@@ -257,6 +257,21 @@ A plan passes only when all of these are true.
     A REJECT can come before the tests exist.
     When `policy.locked_tests` is true, each READY packet and each PASS names `test_paths`.
 
+The verdict of Gate 1 is `PASS` or `REJECT`.
+The gatekeeper judges the plan. The gatekeeper does not write the plan.
+A REJECT of a plan that is too large can have `scope_decision`.
+That block states the part to keep and each item to defer.
+The planner then changes the packet file and records each deferred item in the ledger.
+A PASS does not have `scope_decision`.
+
+The ledger of deferred work is `architecture.deferred_ledger` in the project file.
+An item has a packet id, a title, a reason, and the criteria that unblock it.
+A packet lists the work that its plan left out in `deferred_items`.
+Each id in that list is an item of the ledger, or it is a packet file.
+The checker fails when it is not. Thus work that a plan left out is not lost.
+An item can cite a use case. That use case is then covered until a packet cites it.
+Remove an item from the ledger when a packet file takes its id.
+
 Packet files in `docs/design/packets/` use `packet.schema.json`.
 They are plans, not verdicts.
 A `READY` plan meets the same shape rules as a Gate 1 PASS.
@@ -560,6 +575,7 @@ Do not amend a packet on a worker branch.
 `scope.amendment_path_patterns` lists those paths.
 A worker packet may name its own packet file.
 It may not name another packet file.
+The ledger of deferred work is also an amendment path. A worker packet may not name it.
 `gatekeeper_packet` true is required for a protected path and for another packet file.
 
 ## 14. Labels

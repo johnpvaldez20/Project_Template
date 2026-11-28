@@ -20,6 +20,7 @@ import sys
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+import deferred
 import importscan
 
 _UC_ID = re.compile(r"^UC-[0-9]{2,}$")
@@ -52,14 +53,17 @@ def payload_errors(payload: dict, project: dict, root: Path | None) -> list[str]
 def coverage_errors(
     packets: list[tuple[Path, dict]], project: dict, root: Path
 ) -> list[str]:
-    """Return errors when the catalog is not covered by the packet set."""
+    """Return errors when the catalog is not covered by the packet set.
+
+    An item of the deferred ledger can cite a use case. That use case is covered.
+    """
     arch = project.get("architecture")
     if not isinstance(arch, dict):
         return []
     catalog, machines, load_problems = load_catalog(root, arch)
     if load_problems:
         return load_problems
-    cited: set[str] = set()
+    cited: set[str] = deferred.use_cases(root, project)
     declared: dict[str, list[set[str]]] = {}
     for _path, payload in packets:
         if not isinstance(payload, dict):

@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/governance/schemas/deferred.schema.json",
+  "title": "DeferredLedger",
+  "description": "The ledger of deferred work. An item is work that a plan left out, or work that has no packet file yet. An item keeps its packet id. Remove the item when a packet file takes that id. An unknown key is an error.",
+  "type": "object",
+  "required": ["deferred"],
+  "additionalProperties": false,
+  "properties": {
+    "deferred": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "reason", "unblock"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "$ref": "common.schema.json#/$defs/packet_id" },
+          "title": { "type": "string", "minLength": 8, "maxLength": 100 },
+          "reason": {
+            "type": "string",
+            "minLength": 20,
+            "description": "Why the work is not in a packet now."
+          },
+          "unblock": {
+            "type": "string",
+            "minLength": 20,
+            "description": "The condition that lets a planner write the packet."
+          },
+          "use_cases": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "type": "string", "pattern": "^UC-[0-9]{2,}$" },
+            "description": "Use cases that this work serves. A use case that an item cites is covered."
+          }
+        }
+      }
+    }
+  }
+}

@@ -40,7 +40,8 @@
       "^tools/gatecheck/"
     ],
     "amendment_path_patterns": [
-      "^docs/design/packets/"
+      "^docs/design/packets/",
+      "^docs/design/deferred\\.json$"
     ]
   },
   "verification": {
@@ -98,6 +99,7 @@
     "document": "docs/design/ARCHITECTURE.md",
     "use_case_catalog": "docs/design/fixtures/use-cases.json",
     "state_machines": "docs/design/fixtures/state-machines.json",
+    "deferred_ledger": "docs/design/deferred.json",
     "change_paths": [
       "docs/design/ARCHITECTURE.md",
       "docs/design/fixtures/"

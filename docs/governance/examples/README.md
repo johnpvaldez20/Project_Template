@@ -22,7 +22,7 @@ The checker fills that value from `ci.check_commands`.
 
 The examples have their own architecture catalog.
 `architecture.json` names the example layers and the example fixtures.
-`fixtures/` holds the example use case and the example state machine.
+`fixtures/` holds the example use case, the example state machine, and the example ledger of deferred work.
 A project replaces the catalog in `docs/design/fixtures/`.
 That edit does not change the examples.
 
@@ -41,6 +41,8 @@ The checker fails when a row is missing.
 | `gate1-pass-file-outside-layer` | PASS whose allowed file is outside the declared layer |
 | `gate1-pass-missing-constraint-test` | PASS that omits the use-case constraint test |
 | `gate1-verdict-signed-by-a-planner` | A planner signs the verdict |
+| `gate1-pass-with-a-scope-decision` | PASS that has `scope_decision`. Only a REJECT proposes a cut |
+| `packet-defers-an-item-that-is-not-recorded` | A deferred item is not in the ledger and is not a packet file |
 | `packet-hardcodes-issue-number` | A packet file contains `issue_number` |
 | `packet-hardcodes-base-sha` | A packet file contains `base_sha` |
 | `packet-architecture-change-by-planner` | Architecture packet whose worker is not OWNER |
@@ -104,6 +106,7 @@ The packet locks its tests. Its project values set `policy.locked_tests` true.
 Each agent declares a model family. The project values set `policy.model_independence` true.
 One family signs the gates. One family writes the plan and the tests. One family writes the code.
 The coder runs on the owner machine with an engine in `hosts.local_engines`.
+The packet defers one item of the example ledger.
 
 | Invalid file | The defect |
 |---|---|

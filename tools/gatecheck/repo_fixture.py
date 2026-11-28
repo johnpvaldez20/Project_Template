@@ -41,6 +41,7 @@ SNAPSHOT_FILES = (
     ".github/rulesets/main.json",
     "docs/design/fixtures/use-cases.json",
     "docs/design/fixtures/state-machines.json",
+    "docs/design/deferred.json",
     "docs/design/packets/PKT-0001.json",
 )
 LIVE_JSON_DIRS = ("docs/governance/schemas/", "docs/governance/examples/")

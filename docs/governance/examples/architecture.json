@@ -2,6 +2,7 @@
   "document": "docs/governance/examples/README.md",
   "use_case_catalog": "docs/governance/examples/fixtures/use-cases.json",
   "state_machines": "docs/governance/examples/fixtures/state-machines.json",
+  "deferred_ledger": "docs/governance/examples/fixtures/deferred.json",
   "change_paths": [
     "docs/design/ARCHITECTURE.md",
     "docs/design/fixtures/"

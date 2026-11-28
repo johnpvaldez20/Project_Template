@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 import architecture
+import deferred
 import evidence
 import handoff
 import payloadrules
@@ -51,6 +52,7 @@ GATE_FILES = {
 }
 
 PROJECT_SCHEMA = "project.schema.json"
+LEDGER_SCHEMA = "deferred.schema.json"
 VERSION_REF = "common.schema.json#/$defs/schema_version"
 ARCHITECTURE_REF = "project.schema.json#/properties/architecture"
 CATALOG_SCHEMAS = {
@@ -66,6 +68,7 @@ lane_conflicts = payloadrules.lane_conflicts
 packet_id_ok = payloadrules.packet_id_ok
 payload_extra_errors = payloadrules.extra_errors
 path_is_protected = projectfile.path_is_protected
+expand_placeholders = projectfile.expand_placeholders
 
 
 class Report:
@@ -114,34 +117,6 @@ class Report:
         lines = [f"{kind:<4}  {text}" for kind, text in rows]
         lines.append(f"{len(self.passed)} passed, {len(self.failures)} failed")
         return "\n".join(lines) + "\n"
-
-
-def expand_placeholders(value: Any, project: dict) -> Any:
-    """Replace project tokens. Examples stay free of a slug and a language id."""
-    repository = project["project"]["repository"]
-    base = f"https://github.com/{repository}"
-    prefix = project["packet"]["id_prefix"]
-    language = project.get("toolchain", {}).get("language", "undecided")
-
-    def one(text: str) -> str:
-        text = text.replace("{{repository}}", repository).replace("{{github_base}}", base)
-        text = text.replace("{{toolchain_language}}", language)
-        return re.sub(
-            r"\{\{packet:([0-9]{4,})\}\}",
-            lambda match: f"{prefix}-{match.group(1)}",
-            text,
-        )
-
-    def walk(node: Any) -> Any:
-        if isinstance(node, str):
-            return one(node)
-        if isinstance(node, list):
-            return [walk(item) for item in node]
-        if isinstance(node, dict):
-            return {key: walk(item) for key, item in node.items()}
-        return node
-
-    return walk(value)
 
 
 def materialize_payload(payload: dict, project: dict) -> dict:
@@ -523,6 +498,7 @@ def run(root: Path) -> Report:
     _check_examples(schemas, root, project, report)
     _check_catalog(schemas, root, project["architecture"], report)
     _check_packets(schemas, root, project, report)
+    _check_ledger(schemas, root, project, report)
     _check_tree(root, project, report)
     return report
 
@@ -556,6 +532,27 @@ def _check_catalog(
         errors,
         f"{arch.get('use_case_catalog')} and {arch.get('state_machines')} are correct catalogs",
     )
+
+
+def _check_ledger(
+    schemas: schema_validate.SchemaSet, root: Path, project: dict, report: Report
+) -> None:
+    """Check the ledger of deferred work that the architecture block names."""
+    relative = deferred.ledger_path(project)
+    if relative is None:
+        return
+    document, errors = deferred.read(root, project)
+    if not errors and LEDGER_SCHEMA not in schemas.documents:
+        errors = [f"missing {SCHEMAS_DIR}/{LEDGER_SCHEMA}"]
+    if not errors:
+        _ok, found = schemas.validate_document(LEDGER_SCHEMA, document)
+        errors = [f"{relative}: {item}" for item in found]
+    count = 0
+    if not errors:
+        catalog, _machines, _problems = architecture.load_catalog(root, project["architecture"])
+        count = len(document["deferred"])
+        errors = deferred.ledger_errors(document["deferred"], root, set(catalog))
+    report.record(errors, f"{relative} is a correct ledger of deferred work ({count} items)")
 
 
 def _catalog_file_errors(
@@ -630,6 +627,7 @@ def _check_examples(
         report.record([f"{EXAMPLE_ARCHITECTURE}: {item}" for item in shape], "")
         return
     _check_catalog(schemas, root, example["architecture"], report)
+    _check_ledger(schemas, root, example, report)
     for relative in (VALID_DIR, INVALID_DIR):
         rows = _load_json_dir(root, root / relative, report)
         if not rows:

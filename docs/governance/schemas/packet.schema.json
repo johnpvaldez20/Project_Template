@@ -169,7 +169,13 @@
       "uniqueItems": true,
       "items": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" }
     },
-    "architecture_change": { "type": "boolean" }
+    "architecture_change": { "type": "boolean" },
+    "deferred_items": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "common.schema.json#/$defs/packet_id" },
+      "description": "Work that this plan left out. Each id is an item of the deferred ledger, or it is a packet file."
+    }
   },
   "allOf": [
     {

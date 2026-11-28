@@ -100,6 +100,8 @@ It then fails when no file is under those paths.
 24. The test author is not the coder. The test author is not the author of the Gate 1 verdict.
 25. With `policy.model_independence`, no model family judges its own work.
 26. An engine in `hosts.local_engines` has runtime `LOCAL`.
+27. The ledger of deferred work matches its schema. An item is not also a packet file.
+28. Each deferred item of a packet is in the ledger, or it is a packet file.
 
 ## Modules
 
@@ -110,6 +112,7 @@ It then fails when no file is under those paths.
 | `importscan.py` | Parsers that read the imports of one source file. |
 | `payloadrules.py` | Rules on a packet or a gate payload that a schema cannot state. |
 | `handoff.py` | Payloads in files. Comparison with the packet and with each other. |
+| `deferred.py` | The ledger of deferred work. |
 | `evidence.py` | The pull request check and the report check. |
 | `projectfile.py` | Rules on the project file that a schema cannot state. |
 | `treecheck.py` | Headers, owners, workflows, ruleset, constructs, and secrets. |

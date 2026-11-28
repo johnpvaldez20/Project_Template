@@ -166,6 +166,17 @@ Change that list when you rename a layer.
 The examples in `docs/governance/examples/` have their own catalog.
 Your catalog does not change them. Do not edit them for your product.
 
+## Record the deferred work
+
+1. Keep `architecture.deferred_ledger` as `docs/design/deferred.json`, or remove the key.
+2. Keep the pattern for that file in `scope.amendment_path_patterns`.
+3. When a plan leaves work out, add one item to the ledger. Give it the next packet id.
+4. List that id in `deferred_items` of the packet that left the work out.
+5. Cite a use case on the item when no packet cites that use case yet.
+6. Remove the item when you file the packet with that id.
+
+A Gate 1 REJECT can propose the cut in `scope_decision`. The planner makes the change.
+
 ## Set the import rules
 
 1. Read the default map in `architecture.import_rules.allowed`.

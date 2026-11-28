@@ -10,6 +10,7 @@ Run: python3 -m unittest discover -s tools/gatecheck -v
 import copy
 import unittest
 
+import gatecheck
 import payloadrules
 import repo_fixture
 
@@ -27,6 +28,7 @@ class ValidExampleTest(repo_fixture.ExampleCase):
         for name in (
             "gate1-pass",
             "gate1-reject-prose-plan",
+            "gate1-reject-with-a-scope-decision",
             "gate2-pass",
             "gate2-reject-stale-base",
             "gate3-merge-approved",
@@ -427,6 +429,37 @@ class LockedEvidenceTest(LockedTestsCase):
             {"code": "LOCKED_TEST_CHANGED", "message": "The tests hash of the green run is not the hash of the red run."}
         ]
         self.assertEqual(self.errors(payload, values=LOCKED), [])
+
+
+class ScopeDecisionTest(repo_fixture.ExampleCase):
+    """A Gate 1 REJECT can propose a cut of the plan as data."""
+
+    def test_pass_cannot_carry_a_scope_decision(self):
+        payload = self.example("gate1-pass")
+        payload["scope_decision"] = self.example("gate1-reject-with-a-scope-decision")["scope_decision"]
+        self.assert_rejected(payload, "$/allOf0: matched not schema")
+
+    def test_scope_decision_needs_one_deferred_item(self):
+        payload = self.example("gate1-reject-with-a-scope-decision")
+        payload["scope_decision"]["defer"] = []
+        self.assert_rejected(payload, "$/scope_decision/defer: fewer than 1 items")
+
+    def test_deferred_item_needs_a_reason(self):
+        payload = self.example("gate1-reject-with-a-scope-decision")
+        del payload["scope_decision"]["defer"][0]["reason"]
+        self.assert_rejected(payload, "$/scope_decision/defer/0: missing required property reason")
+
+    def test_packet_of_an_example_can_defer_an_item_of_the_example_ledger(self):
+        packet = self.example_packet()
+        self.assertEqual(self.errors(packet), [])
+        packet["deferred_items"].append("PKT-0999")
+        self.assert_rejected(
+            packet, "deferred item PKT-0999 is not in the ledger and is not a packet file"
+        )
+
+    def example_packet(self) -> dict:
+        payload = repo_fixture.read_json(self.root, "docs/governance/examples/chain/valid/packet.json")
+        return gatecheck.expand_placeholders(payload, self.context)
 
 
 ENGINES = {"hosts": {"local_engines": ["LLAMA_CPP"]}}

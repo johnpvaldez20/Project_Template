@@ -250,6 +250,10 @@
         "document": { "$ref": "common.schema.json#/$defs/scope_path" },
         "use_case_catalog": { "$ref": "common.schema.json#/$defs/scope_path" },
         "state_machines": { "$ref": "common.schema.json#/$defs/scope_path" },
+        "deferred_ledger": {
+          "$ref": "common.schema.json#/$defs/scope_path",
+          "description": "Optional. The ledger of deferred work. The schema is deferred.schema.json. The path must match scope.amendment_path_patterns or a protected pattern."
+        },
         "change_paths": {
           "type": "array",
           "minItems": 1,
