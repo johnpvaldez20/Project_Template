@@ -343,7 +343,9 @@ def _lane_list_errors(lanes: list[dict], seats: set[str], project: dict) -> list
             errors.append(f"{label} is in the list twice")
         seen.add(lane["id"])
         if not lane["id"].startswith(runtime.lower() + "-"):
-            errors.append(f"{label} has runtime {runtime}. Its id must start with {runtime.lower()}-")
+            errors.append(
+                f"{label} has runtime {runtime}. Its id must start with {runtime.lower()}-"
+            )
         if lane["family"] in seats:
             errors.append(
                 f"{label} has the model family of a gate ({lane['family']}). "

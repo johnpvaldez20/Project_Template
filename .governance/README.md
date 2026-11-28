@@ -118,7 +118,7 @@ A fleet needs `policy.model_independence` true.
 | `fleet.lanes[].host_kind` | A host kind that the `hosts` block allows for that runtime. |
 | `fleet.lanes[].family` | The model family of the coder of that lane. It is not the family of a gate. |
 | `fleet.lanes[].provides` | Capabilities of the lane. A lane takes a packet when it provides each capability in `lane.requires` of the packet. |
-| `fleet.router` | Optional. The runtime and the model family of the router. The checker applies no rule to it. |
+| `fleet.router` | Optional. The runtime and the model family of the router. The checker applies no rule to it. The router is `tools/gatecheck/router.py`. A model can only choose a lane that the script permits. |
 
 The order of `fleet.lanes` is the order of preference.
 

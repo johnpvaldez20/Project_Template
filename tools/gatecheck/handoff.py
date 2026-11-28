@@ -90,9 +90,10 @@ def _lane_errors(payload: dict, packet: dict, project: dict) -> list[str]:
     if not lanes or any(payloadrules.lane_permits(lane, wanted) for lane in lanes):
         return []
     names = ", ".join(lane["id"] for lane in lanes)
+    runtime, requires = wanted.get("runtime"), wanted.get("requires")
     return [
         f"the lane of the coder ({names}) cannot take this packet. "
-        f"The packet lane has runtime {wanted.get('runtime')} and requires {wanted.get('requires')}."
+        f"The packet lane has runtime {runtime} and requires {requires}."
     ]
 
 

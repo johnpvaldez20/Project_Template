@@ -459,6 +459,18 @@ A lane can take a packet when it has the runtime of the packet lane.
 The lane must also provide each capability in `lane.requires` of the packet.
 The checker fails a Gate 2 payload when the lane of the coder cannot take the packet.
 
+The router gives each packet that is ready to a lane. The router is `tools/gatecheck/router.py`.
+A packet is ready when its tracking issue is open and has the label `gate-1:pass`.
+Each packet that it depends on must be merged.
+The router gives the packet to the first lane in `fleet.lanes` that can take it and has no packet.
+The decision is a label on the tracking issue: `lane:` plus the lane id.
+The router keeps no other state. It gives no verdict. It does not merge.
+A model can choose a lane for a packet. The script refuses a lane that it does not permit.
+The label `gate-2:move-lane` sends the packet to a later lane in the list.
+When no later lane can take it, the packet returns to Gate 1.
+When a lane goes dark, remove its label from the issue. The packet is then ready again.
+A packet with the label `reverted` is not ready. Its fix is a new packet.
+
 `merge_base_is_main_head` is false when `main` moved.
 The schema rejects PASS and `MERGE_APPROVED` on a stale branch.
 The coder rebases the same branch and pushes.
@@ -636,6 +648,7 @@ Run the commands in `ci.check_commands`.
 | `python3 tools/gatecheck/gatecheck.py --pr` | Check the branch against its base before a push. |
 | `python3 tools/gatecheck/gatecheck.py --evidence` | Check the test report and the coverage report. |
 | `python3 tools/gatecheck/gatecheck.py --stats <file>` | Count the verdicts in saved payloads for each worker role and each model family. |
+| `python3 tools/gatecheck/router.py` | Print the lane for each packet that is ready. `--apply` writes the lane labels. |
 
 Use the host CLI to list the workflow run for the exact head SHA.
 Reset a rejected branch with a force-with-lease push of the base SHA to that branch.
