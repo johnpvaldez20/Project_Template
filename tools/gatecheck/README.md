@@ -34,6 +34,7 @@ The CI job name is `ci.job_name` in the project file.
 | `gatecheck.py --pr` | Check the commits between the base branch and `HEAD`. |
 | `gatecheck.py --evidence` | Check the test report and the coverage report in `ci.evidence`. |
 | `gatecheck.py --spdx-only` | Check the SPDX headers only. |
+| `gatecheck.py --stats FILE` | Count the verdicts in saved payload files. |
 
 A report line starts with `ok`, `info`, or `FAIL`.
 An `info` line is a measured fact. Copy it into a verdict.
@@ -52,6 +53,22 @@ The checker applies the schema and the project rules.
 It compares each payload with the packet file in `docs/design/packets/`.
 It compares the payloads of one packet with each other.
 A real payload contains no `{{` token.
+
+## Count the verdicts
+
+Save the comments of an issue or of a pull request in a file with the host CLI.
+The file can hold the verdicts of many packets.
+
+```text
+python3 tools/gatecheck/gatecheck.py --stats issue-12.txt pull-14.txt
+```
+
+The command prints the count of each verdict at each gate.
+It prints one line for each gate, worker role, and model family.
+That line gives the count of verdicts and the count that did not pass.
+It prints the count of reverts that a Gate 3 verdict ordered.
+Use the numbers to decide which model family does which job.
+The command does not check a payload. `--payload` does that.
 
 ## Check a pull request
 
@@ -116,6 +133,7 @@ It fails when the branch is above a limit of `policy.packet_limits` and the pack
 | `payloadrules.py` | Rules on a packet or a gate payload that a schema cannot state. |
 | `handoff.py` | Payloads in files. Comparison with the packet and with each other. |
 | `deferred.py` | The ledger of deferred work. |
+| `stats.py` | The count of verdicts in saved payloads. |
 | `evidence.py` | The pull request check and the report check. |
 | `projectfile.py` | Rules on the project file that a schema cannot state. |
 | `treecheck.py` | Headers, owners, workflows, ruleset, constructs, and secrets. |

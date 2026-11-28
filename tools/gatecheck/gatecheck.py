@@ -12,6 +12,7 @@ With no option, the tool checks the full repository.
 --payload checks gate payloads that are in files.
 --pr checks the commits between the base branch and HEAD.
 --evidence checks the test report and the coverage report from CI.
+--stats counts the verdicts in saved payload files.
 --spdx-only checks the license headers.
 """
 
@@ -32,6 +33,7 @@ import payloadrules
 import projectfile
 import repofiles
 import schema_validate
+import stats
 import treecheck
 
 SCHEMAS_DIR = "docs/governance/schemas"
@@ -279,6 +281,17 @@ def check_payload_files(
             checked.append(payload)
     if len(checked) > 1:
         report.record(handoff.chain_errors(checked, project), "the payloads of each packet agree")
+    return report
+
+
+def payload_statistics(names: list[str], stdin_text: str | None = None) -> Report:
+    """Count the verdicts in saved payload files. This does not check the payloads."""
+    report = Report()
+    payloads: list[dict] = []
+    for name in names:
+        payloads.extend(payload for _label, payload in _read_payload_file(name, stdin_text, report))
+    for line in stats.summary(payloads):
+        report.info(line)
     return report
 
 
@@ -867,6 +880,13 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="check the test report and the coverage report in ci.evidence",
     )
+    mode.add_argument(
+        "--stats",
+        nargs="+",
+        metavar="FILE",
+        help="count the verdicts in saved payload files for each worker role and each "
+        "model family. A file holds JSON, or text with json gate-payload blocks.",
+    )
     parser.add_argument(
         "--base",
         metavar="REF",
@@ -893,6 +913,8 @@ def main(argv: list[str] | None = None) -> int:
         report = check_pull_request(root, args.base, args.branch)
     elif args.evidence:
         report = check_reports(root)
+    elif args.stats:
+        report = payload_statistics(args.stats)
     else:
         report = run(root)
     sys.stdout.write(str(report))

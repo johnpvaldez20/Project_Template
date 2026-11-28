@@ -101,3 +101,4 @@ The required check name is `gate`.
 | `python3 tools/gatecheck/gatecheck.py --payload <file>` | Check a gate payload in a file. |
 | `python3 tools/gatecheck/gatecheck.py --pr` | Check the branch against its base: fresh base, scope, protected paths. |
 | `python3 tools/gatecheck/gatecheck.py --evidence` | Check the test report and the coverage report of a project. |
+| `python3 tools/gatecheck/gatecheck.py --stats <file>` | Count the verdicts in saved payloads for each worker role and each model family. |

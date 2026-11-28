@@ -603,6 +603,7 @@ Run the commands in `ci.check_commands`.
 | `python3 tools/gatecheck/gatecheck.py --payload <file>` | Check one or more gate payloads. |
 | `python3 tools/gatecheck/gatecheck.py --pr` | Check the branch against its base before a push. |
 | `python3 tools/gatecheck/gatecheck.py --evidence` | Check the test report and the coverage report. |
+| `python3 tools/gatecheck/gatecheck.py --stats <file>` | Count the verdicts in saved payloads for each worker role and each model family. |
 
 Use the host CLI to list the workflow run for the exact head SHA.
 Reset a rejected branch with a force-with-lease push of the base SHA to that branch.
