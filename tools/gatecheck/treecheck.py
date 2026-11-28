@@ -117,7 +117,8 @@ def workflow_errors(root: Path, files: list[str], project: dict) -> list[str] | 
     name = WORKFLOWS_DIR + project["ci"]["workflow_file"]
     if name not in files:
         return [f"missing {name}"]
-    errors = _ci_workflow_errors(_yaml_code(_read_text(root / name)), project)
+    code = _yaml_code(_read_text(root / name))
+    errors = _ci_workflow_errors(code, project) + _step_order_errors(code, project)
     for path in files:
         if path.startswith(WORKFLOWS_DIR) and path.endswith((".yml", ".yaml")):
             code = _yaml_code(_read_text(root / path))
@@ -152,25 +153,28 @@ def _ci_workflow_errors(code: str, project: dict) -> list[str]:
         errors.append("workflow must check out github.event.pull_request.head.sha")
     if not re.search(r"fetch-depth:\s*0\b", code):
         errors.append("workflow checkout needs fetch-depth: 0 for the pull request check")
-    if project["policy"].get("locked_tests") is True and _scope_is_after_test(code, project):
-        errors.append(
-            "the pull request check must run before the test check. "
-            "The red run must print the tests hash."
-        )
     return errors
 
 
-def _scope_is_after_test(code: str, project: dict) -> bool:
-    """True when the workflow runs the test check before the pull request check.
+def _step_order_errors(code: str, project: dict) -> list[str]:
+    """With locked tests, the pull request check runs before the test check.
 
     A step that fails stops the job. The tests fail in the red run.
+    That run must print the tests hash.
     """
+    if project["policy"].get("locked_tests") is not True:
+        return []
     commands = project["ci"]["check_commands"]
     test = commands.get(project["ci"]["test_check"], "")
     scope = [command for command in commands.values() if command.endswith(PR_CHECK)]
     if not scope or test not in code or scope[0] not in code:
-        return False
-    return code.index(scope[0]) > code.index(test)
+        return []
+    if code.index(scope[0]) < code.index(test):
+        return []
+    return [
+        "the pull request check must run before the test check. "
+        "The red run must print the tests hash."
+    ]
 
 
 def _hardening_errors(code: str) -> list[str]:
