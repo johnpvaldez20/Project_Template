@@ -141,6 +141,7 @@ Do this section only when you have four model families or more.
 4. Put the lanes in the order of preference.
 5. Let a gate model write the plan or the tests. A gate model does not write product code.
 6. Record the runtime of the router in `fleet.router`.
+7. Set `policy.gate2_round_limit`, for example to 2. At that round, the gatekeeper moves the packet or returns it to Gate 1.
 
 The author of each verdict then has the family of its gate, or the author is the owner.
 The example sets `fleet-minimum` and `fleet-ideal` in `docs/governance/examples/` show two fleets.

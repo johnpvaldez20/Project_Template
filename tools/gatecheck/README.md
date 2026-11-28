@@ -125,6 +125,7 @@ It fails when the branch is above a limit of `policy.packet_limits` and the pack
 30. With a fleet, the three gates have three model families. No coder lane has the family of a gate.
 31. With a fleet, the author of a verdict has the family of its gate, or the author is the owner.
 32. With a fleet, the coder agrees with one lane, and that lane can take the packet.
+33. With `policy.gate2_round_limit`, a Gate 2 reject at the limit moves the packet or returns it to Gate 1.
 
 ## Modules
 

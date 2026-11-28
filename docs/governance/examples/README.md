@@ -136,6 +136,7 @@ The project values set `policy.packet_limits`. The plan is in those limits.
 
 The set `fleet-minimum` is the chain of one packet in a fleet of four model families.
 Its project values have the `fleet` block. A fifth, local model is the router.
+The values set `policy.gate2_round_limit` to 2.
 
 | Job | Model family |
 |---|---|
@@ -165,4 +166,6 @@ flowchart TD
 | `gate1-author-does-not-have-the-gate1-seat` | The author of the Gate 1 verdict does not have the family of Gate 1 |
 | `gate2-coder-has-the-family-of-a-gate` | The coder has the model family of Gate 3 |
 | `gate2-coder-is-on-a-host-that-is-not-a-lane` | The coder has the family of a lane and another host |
+| `gate2-reject-at-the-round-limit-without-a-next-step` | Reject in round 2 with no `next_step` while `policy.gate2_round_limit` is 2 |
+| `gate2-reject-at-the-round-limit-stays-in-its-lane` | Reject in round 2 that orders `SAME_LANE` |
 | `gate3-author-is-a-human-gatekeeper` | A human with the role GATEKEEPER signs in place of Gate 3. Only the owner can do that |

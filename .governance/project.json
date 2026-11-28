@@ -90,7 +90,8 @@
     "packet_limits": {
       "max_files": null,
       "max_changed_lines": null
-    }
+    },
+    "gate2_round_limit": null
   },
   "gatekeeper": {
     "persona_id": "overseer-linus-v1",

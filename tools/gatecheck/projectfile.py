@@ -23,7 +23,7 @@ UNSET_LANGUAGE = "undecided"
 OPTIONAL_BLOCKS = ("fleet",)
 OPTIONAL_VALUES = {
     "hosts": ("local_engines",),
-    "policy": ("locked_tests", "model_independence", "packet_limits"),
+    "policy": ("gate2_round_limit", "locked_tests", "model_independence", "packet_limits"),
 }
 
 _LAYER_NAME = re.compile(r"^[a-z][a-z0-9-]*$")

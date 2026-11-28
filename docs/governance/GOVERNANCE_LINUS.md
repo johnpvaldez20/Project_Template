@@ -331,6 +331,16 @@ Gate 2 judges the diff from the pull request base to `head_sha`.
     The checker compares `files_modified` with the protected patterns.
     Each file in `out_of_scope_files` is also in `files_modified`.
 11. Copy the head SHA, the base result, and the file list from the `scope` check of the CI run.
+12. A verdict can record `review_round`. The first review of a packet is round 1.
+    Each `REJECT_AND_REVERT` adds one. A stale base is not a round.
+    A `REJECT_AND_REVERT` can order `next_step`.
+    `SAME_LANE`: the coder tries again.
+    `MOVE_LANE`: the router gives the packet to a later lane.
+    `RETURN_TO_GATE1`: the plan is the defect. Gate 1 judges a new plan.
+    When `policy.gate2_round_limit` is set, each `REJECT_AND_REVERT` records its round.
+    At that round, the reject orders `MOVE_LANE` or `RETURN_TO_GATE1`.
+    The gatekeeper makes that decision. A counter alone does not move a packet.
+    A stronger coder does not repair a plan that is wrong.
 
 `issue_number` and `base_sha` are optional on this verdict.
 Section 11 explains why.
@@ -608,7 +618,11 @@ The ledger of deferred work is also an amendment path. A worker packet may not n
 
 ## 14. Labels
 
-`gate-1:pending`, `gate-1:pass`, `gate-1:reject`, `gate-2:pass`, `gate-2:reject`, `gate-2:stale`, `gate-3:merge-approved`, `gate-3:reject`, `gate-3:sabotage`, `lane:local`, `lane:cloud`, `reverted`.
+`gate-1:pending`, `gate-1:pass`, `gate-1:reject`, `gate-2:pass`, `gate-2:reject`, `gate-2:stale`, `gate-2:move-lane`, `gate-3:merge-approved`, `gate-3:reject`, `gate-3:sabotage`, `lane:local`, `lane:cloud`, `reverted`.
+
+Put the gate labels on the tracking issue of the packet.
+With a fleet, each lane also has a label: `lane:` plus the lane id.
+`gate-2:move-lane` is the label for a Gate 2 reject with `next_step` `MOVE_LANE`.
 
 ## 15. Commands
 

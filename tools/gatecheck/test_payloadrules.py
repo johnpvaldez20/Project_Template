@@ -653,6 +653,71 @@ class IndependenceTest(LockedTestsCase):
         self.assert_rejected(payload, "$/provenance/worker/model/family: does not match pattern")
 
 
+ROUNDS = {"policy": {"gate2_round_limit": 2}}
+
+
+class RoundLimitTest(repo_fixture.ExampleCase):
+    """At the round limit, a Gate 2 reject moves the packet or returns it to Gate 1."""
+
+    def rejected(self, review_round=None, next_step=None) -> dict:
+        payload = self.example("gate2-pass")
+        payload["verdict"] = "REJECT_AND_REVERT"
+        payload["violations"] = ["NOISY_DIFF"]
+        payload["overseer_critique"] = "The diff changes the format of lines that the plan does not name."
+        if review_round is not None:
+            payload["review_round"] = review_round
+        if next_step is not None:
+            payload["next_step"] = next_step
+        return payload
+
+    def test_reject_below_the_limit_needs_no_next_step(self):
+        self.assertEqual(self.errors(self.rejected(1), values=ROUNDS), [])
+
+    def test_reject_at_the_limit_needs_a_next_step(self):
+        self.assert_rejected(
+            self.rejected(2),
+            "review_round 2 is at policy.gate2_round_limit 2. "
+            "Set next_step to MOVE_LANE or RETURN_TO_GATE1.",
+            values=ROUNDS,
+        )
+
+    def test_reject_at_the_limit_cannot_stay_in_its_lane(self):
+        self.assert_rejected(
+            self.rejected(3, "SAME_LANE"), "Set next_step to MOVE_LANE or RETURN_TO_GATE1", values=ROUNDS
+        )
+
+    def test_reject_at_the_limit_can_move_the_packet_or_return_it(self):
+        for step in ("MOVE_LANE", "RETURN_TO_GATE1"):
+            self.assertEqual(self.errors(self.rejected(2, step), values=ROUNDS), [], step)
+
+    def test_gatekeeper_can_move_a_packet_before_the_limit(self):
+        self.assertEqual(self.errors(self.rejected(1, "MOVE_LANE"), values=ROUNDS), [])
+
+    def test_reject_must_record_its_round(self):
+        self.assert_rejected(
+            self.rejected(),
+            "policy.gate2_round_limit needs review_round on a Gate 2 REJECT_AND_REVERT",
+            values=ROUNDS,
+        )
+
+    def test_project_without_the_limit_has_no_round_rule(self):
+        self.assertEqual(self.errors(self.rejected()), [])
+        self.assertEqual(self.errors(self.rejected(9)), [])
+
+    def test_stale_base_is_not_a_review_round(self):
+        self.assertEqual(self.errors(self.example("gate2-reject-stale-base"), values=ROUNDS), [])
+
+    def test_pass_has_no_next_step(self):
+        payload = self.example("gate2-pass")
+        payload["review_round"] = 2
+        self.assertEqual(self.errors(payload, values=ROUNDS), [])
+        payload["next_step"] = "MOVE_LANE"
+        self.assert_rejected(payload, "$/allOf0: matched not schema")
+
+    def test_round_is_one_or_more(self):
+        self.assert_rejected(self.rejected(0), "$/review_round: below minimum")
+
+
 FLEET = {
     "gates": {"G1": "vendor-a/model-a", "G2": "vendor-b/model-b", "G3": "vendor-c/model-c"},
     "lanes": [

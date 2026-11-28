@@ -1,7 +1,8 @@
 {
   "policy": {
     "locked_tests": true,
-    "model_independence": true
+    "model_independence": true,
+    "gate2_round_limit": 2
   },
   "fleet": {
     "gates": {

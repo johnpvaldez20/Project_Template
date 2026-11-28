@@ -23,6 +23,7 @@ VERDICT_GATES = ("G1_PLANNING", "G2_CODING", "G3_QA_MERGE")
 PRIVILEGED_ROLES = {"GATEKEEPER": "gatekeeper", "OWNER": "owner"}
 TEST_COUNTERS = ("total_tests", "failed_tests", "ignored_tests")
 SEATS = {"G1_PLANNING": "G1", "G2_CODING": "G2", "G3_QA_MERGE": "G3"}
+ESCALATIONS = ("MOVE_LANE", "RETURN_TO_GATE1")
 
 
 def extra_errors(payload: dict, project: dict, root: Path | None = None) -> list[str]:
@@ -482,6 +483,7 @@ def _amendment_blocked(path: str, payload: dict, project: dict) -> bool:
 def _gate2_errors(payload: dict, project: dict) -> list[str]:
     hygiene = _dict(payload.get("diff_hygiene"))
     errors = _diff_errors(hygiene, project)
+    errors.extend(_round_errors(payload, project))
     if payload.get("verdict") != "PASS":
         return errors
     complexity = _dict(payload.get("taste_metrics")).get("max_cyclomatic_complexity")
@@ -492,6 +494,26 @@ def _gate2_errors(payload: dict, project: dict) -> list[str]:
     if _is_int(added) and added != 0:
         errors.append("PASS records forbidden constructs")
     return errors
+
+
+def _round_errors(payload: dict, project: dict) -> list[str]:
+    """At the round limit, a reject moves the packet to another lane or returns it to Gate 1.
+
+    The gatekeeper makes that decision. A counter alone does not move a packet.
+    """
+    limit = project["policy"].get("gate2_round_limit")
+    if not _is_int(limit) or payload.get("verdict") != "REJECT_AND_REVERT":
+        return []
+    review_round = payload.get("review_round")
+    if not _is_int(review_round):
+        return ["policy.gate2_round_limit needs review_round on a Gate 2 REJECT_AND_REVERT"]
+    if review_round >= limit and payload.get("next_step") not in ESCALATIONS:
+        return [
+            f"review_round {review_round} is at policy.gate2_round_limit {limit}. "
+            "Set next_step to MOVE_LANE or RETURN_TO_GATE1. "
+            "A stronger coder does not repair a plan that is wrong."
+        ]
+    return []
 
 
 def _diff_errors(hygiene: dict, project: dict) -> list[str]:

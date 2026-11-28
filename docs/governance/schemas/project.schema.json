@@ -204,6 +204,10 @@
           "items": { "$ref": "#/$defs/forbidden_construct" },
           "description": "Text that the project forbids. The gate checker reads each file under the paths and fails on a match."
         },
+        "gate2_round_limit": {
+          "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }],
+          "description": "Optional. The Gate 2 review round at which a REJECT_AND_REVERT must set next_step to MOVE_LANE or RETURN_TO_GATE1. null is no limit."
+        },
         "packet_limits": {
           "type": "object",
           "required": ["max_files", "max_changed_lines"],

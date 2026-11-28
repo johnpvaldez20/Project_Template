@@ -668,6 +668,12 @@ class ProjectFileTest(repo_fixture.RepoCopyCase):
         )
         self.assert_fails_with("policy/packet_limits/max_files: anyOf failed")
 
+    def test_gate2_round_limit_is_a_positive_number_or_null(self):
+        self._edit(lambda project: project["policy"].update(gate2_round_limit=0))
+        self.assert_fails_with("policy/gate2_round_limit: anyOf failed")
+        self._edit(lambda project: project["policy"].update(gate2_round_limit=2))
+        self.assert_clean()
+
     def test_packet_limits_name_the_two_limits(self):
         self._edit(lambda project: project["policy"].update(packet_limits={"max_files": 3}))
         self.assert_fails_with("policy/packet_limits: missing required property max_changed_lines")
