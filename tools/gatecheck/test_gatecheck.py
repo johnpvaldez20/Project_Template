@@ -419,7 +419,11 @@ class ProjectFileTest(repo_fixture.RepoCopyCase):
 
     def test_schema_version_must_match_the_schema(self):
         self._edit(lambda project: project.update(schema_version="9.9.9"))
-        self.assert_fails_with("schema_version 9.9.9 is not the schema constant")
+        self.assert_fails_with("schema_version 9.9.9 is not the current schema version")
+
+    def test_project_file_names_the_last_version_in_the_list(self):
+        self._edit(lambda project: project.update(schema_version="2.0.0"))
+        self.assert_fails_with("schema_version 2.0.0 is not the current schema version 2.1.0")
 
     def test_pin_file_is_a_protected_path(self):
         project = repo_fixture.read_json(self.root, self.CONFIG)

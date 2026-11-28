@@ -28,6 +28,7 @@ Project values live in `.governance/project.json`.
 `python3 tools/gatecheck/gatecheck.py` checks schemas, examples, packets, headers, paths, workflows, imports, and the architecture catalog.
 A gate verdict has a gatekeeper or owner author. The author is not the worker.
 
-Schema version is 2.0.0.
+Schema version is 2.1.0.
+A payload of version 2.0.0 stays valid.
 This is the generic template.
 It is not a continuation of a product-specific schema.

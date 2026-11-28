@@ -49,6 +49,7 @@ GATE_FILES = {
 }
 
 PROJECT_SCHEMA = "project.schema.json"
+VERSION_REF = "common.schema.json#/$defs/schema_version"
 ARCHITECTURE_REF = "project.schema.json#/properties/architecture"
 CATALOG_SCHEMAS = {
     "use_case_catalog": "use-cases.schema.json",
@@ -216,16 +217,19 @@ def _check_config(
 
 
 def _version_errors(project: dict, schemas: schema_validate.SchemaSet) -> list[str]:
-    """The project file and the common schema must name one schema version."""
+    """The project file names the current version: the last one in the schema list."""
     try:
-        target, _file = schemas.resolve(
-            "common.schema.json#/$defs/provenance/properties/schema_version", PROJECT_SCHEMA
-        )
+        target, _file = schemas.resolve(VERSION_REF, PROJECT_SCHEMA)
     except KeyError:
-        return ["common.schema.json does not define provenance.schema_version"]
-    expected = target.get("const") if isinstance(target, dict) else None
-    if project["schema_version"] != expected:
-        return [f"schema_version {project['schema_version']} is not the schema constant {expected}"]
+        return ["common.schema.json does not define schema_version"]
+    versions = target.get("enum") if isinstance(target, dict) else None
+    if not isinstance(versions, list) or not versions:
+        return ["schema_version in common.schema.json needs a list of versions"]
+    if project["schema_version"] != versions[-1]:
+        return [
+            f"schema_version {project['schema_version']} "
+            f"is not the current schema version {versions[-1]}"
+        ]
     return []
 
 

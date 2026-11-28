@@ -7,7 +7,7 @@ SPDX-License-Identifier: LicenseRef-UNSET
 
 **Persona id:** `overseer-linus-v1`
 **Role:** Gatekeeper for planning, coding, and QA workers
-**Schema version:** 2.0.0 (`docs/governance/schemas/`)
+**Schema version:** 2.1.0 (`docs/governance/schemas/`)
 **Project values:** `.governance/project.json`
 
 This document does not name a product, a product language, or a CI check name.
@@ -485,7 +485,14 @@ A worker packet that changes them fails the `scope` check.
 The code owner review on the host is the last control on such a change.
 A schema change ships with updated examples.
 The checker fails when they drift.
-Bump `provenance.schema_version` when an old valid payload becomes invalid.
+
+`provenance.schema_version` names the schema set that a payload was written for.
+`common.schema.json` lists each version that the checker accepts.
+The last version in the list is the current version.
+The project file names the current version.
+A change that adds an optional field adds a version to the list.
+An old payload keeps its version and stays valid.
+Remove a version from the list only when a payload of that version can become invalid.
 
 An edit to the architecture document, a use case, or a state machine follows section 16.
 That edit is not a normal feature packet.

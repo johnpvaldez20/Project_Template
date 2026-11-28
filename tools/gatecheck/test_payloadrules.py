@@ -39,6 +39,25 @@ class ValidExampleTest(repo_fixture.ExampleCase):
         self.assertEqual(self.errors(self.packet(), live=True), [])
 
 
+class VersionTest(repo_fixture.ExampleCase):
+    """An old payload stays valid. The schema accepts each version in its list."""
+
+    def test_payload_of_the_first_version_stays_valid(self):
+        payload = self.example("gate2-pass")
+        self.assertEqual(payload["provenance"]["schema_version"], "2.0.0")
+        self.assertEqual(self.errors(payload), [])
+
+    def test_payload_of_the_current_version_is_valid(self):
+        payload = self.example("gate2-pass")
+        payload["provenance"]["schema_version"] = self.project["schema_version"]
+        self.assertEqual(self.errors(payload), [])
+
+    def test_version_outside_the_list_is_rejected(self):
+        payload = self.example("gate2-pass")
+        payload["provenance"]["schema_version"] = "1.0.0"
+        self.assert_rejected(payload, "$/provenance/schema_version: value is not in enum")
+
+
 class SignerTest(repo_fixture.ExampleCase):
     """A worker does not sign its own gate. A worker does not merge."""
 

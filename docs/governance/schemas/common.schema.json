@@ -9,6 +9,11 @@
       "pattern": "^[A-Z][A-Z0-9]*-[0-9]{4,}$",
       "description": "Work packet id. The prefix comes from the project config. The gate checker rejects a different prefix."
     },
+    "schema_version": {
+      "type": "string",
+      "enum": ["2.0.0", "2.1.0"],
+      "description": "The schema set that a payload was written for. The last value is the current version. The project file names the current version. An old payload keeps its version and stays valid."
+    },
     "sha40": {
       "type": "string",
       "pattern": "^[0-9a-f]{40}$",
@@ -128,7 +133,7 @@
       "required": ["schema_version", "produced_at", "author", "worker"],
       "additionalProperties": false,
       "properties": {
-        "schema_version": { "type": "string", "const": "2.0.0" },
+        "schema_version": { "$ref": "#/$defs/schema_version" },
         "produced_at": { "type": "string", "format": "date-time" },
         "author": { "$ref": "#/$defs/agent" },
         "worker": { "$ref": "#/$defs/agent" }

@@ -26,7 +26,7 @@ A template has no language, no pin file, no scanner, no report, and no forbidden
 
 | Field | Placeholder | Meaning |
 |---|---|---|
-| `schema_version` | `2.0.0` | Schema set version. It equals the constant in `common.schema.json`. Bump both when an old valid payload becomes invalid. |
+| `schema_version` | `2.1.0` | Schema set version. It equals the last version in the `schema_version` list of `common.schema.json`. A payload can name an older version in that list. |
 | `project.name` | `PROJECT-NAME` | Short name. The checker does not compare prose to this field. |
 | `project.full_name` | `Replace with the full project name` | Display name. |
 | `project.version` | `0.0.0` | Version string. The checker does not read it. |
