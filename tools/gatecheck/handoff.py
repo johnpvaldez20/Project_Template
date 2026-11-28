@@ -94,6 +94,10 @@ def _gate1_packet_errors(payload: dict, packet: dict) -> list[str]:
             _names(packet.get("state_machines")),
         ),
         "regression test names": (_tests(payload), _tests(packet)),
+        "test_paths": (
+            set(payloadrules.locked_paths(payload)),
+            set(payloadrules.locked_paths(packet)),
+        ),
         "layer": (payload.get("layer"), packet.get("layer")),
         "architecture_change": (
             payload.get("architecture_change") is True,
@@ -132,6 +136,12 @@ def _gate3_packet_errors(payload: dict, packet: dict) -> list[str]:
     name = regression.get("name")
     if isinstance(name, str) and name not in _tests(packet):
         errors.append(f"regression test {name} is not in the packet verification plan")
+    locked = bool(payloadrules.locked_paths(packet))
+    recorded = _tests_hash(payload) is not None
+    if locked and not recorded:
+        errors.append("the packet names test_paths but the Gate 3 payload records no tests_hash")
+    if recorded and not locked:
+        errors.append("the Gate 3 payload records a tests hash but the packet names no test_paths")
     return errors
 
 
@@ -163,6 +173,8 @@ def _packet_chain_errors(gates: dict[str, dict]) -> list[str]:
         errors.extend(_gate1_gate2_errors(gate1, gate2))
     if gate2 is not None and gate3 is not None:
         errors.extend(_gate2_gate3_errors(gate2, gate3))
+    if gate1 is not None and gate3 is not None:
+        errors.extend(_gate1_gate3_errors(gate1, gate3))
     return errors
 
 
@@ -184,6 +196,10 @@ def _gate1_gate2_errors(gate1: dict, gate2: dict) -> list[str]:
             "the Gate 2 worker is the Gate 1 worker. The planner does not code that plan "
             "unless the Gate 1 verdict sets planner_may_code."
         )
+    if _test_author_codes(gate1, gate2):
+        errors.append(
+            "the Gate 2 worker is the test author. The coder does not write the locked tests."
+        )
     return errors
 
 
@@ -198,6 +214,14 @@ def _planner_codes(gate1: dict, gate2: dict) -> bool:
         return False
     planner = _worker_id(gate1)
     return planner is not None and planner == _worker_id(gate2)
+
+
+def _test_author_codes(gate1: dict, gate2: dict) -> bool:
+    """True when the coder wrote the tests that Gate 1 locked."""
+    if _one_agent_packet(gate1):
+        return False
+    author = _dict(_dict(gate1.get("tests")).get("author")).get("agent_id")
+    return isinstance(author, str) and author == _worker_id(gate2)
 
 
 def _one_agent_packet(gate1: dict) -> bool:
@@ -218,6 +242,34 @@ def _gate2_gate3_errors(gate2: dict, gate3: dict) -> list[str]:
     if coder is not None and coder == _worker_id(gate3):
         errors.append("the Gate 3 worker is the Gate 2 worker. The coder does not QA that packet.")
     return errors
+
+
+def _gate1_gate3_errors(gate1: dict, gate3: dict) -> list[str]:
+    """Gate 3 approves the tests that Gate 1 judged."""
+    tests = gate1.get("tests")
+    if gate3.get("verdict") != "MERGE_APPROVED" or not isinstance(tests, dict):
+        return []
+    errors: list[str] = []
+    if _tests_hash(gate3) != tests.get("hash"):
+        errors.append(
+            "Gate 3 tests_hash differs from the Gate 1 tests hash. "
+            "A changed test needs a new Gate 1 verdict."
+        )
+    if _regression(gate3, "red_run").get("head_sha") != _dict(tests.get("red_run")).get("head_sha"):
+        errors.append("Gate 3 red_run is not the red run that Gate 1 recorded")
+    return errors
+
+
+def _regression(gate3: dict, run: str) -> dict:
+    """Return the red run or the green run of a Gate 3 payload."""
+    audit = _dict(gate3.get("test_integrity_audit"))
+    return _dict(_dict(audit.get("regression_test")).get(run))
+
+
+def _tests_hash(gate3: dict) -> str | None:
+    """Return the tests hash of the green run."""
+    value = _regression(gate3, "green_run").get("tests_hash")
+    return value if isinstance(value, str) else None
 
 
 def _worker(payload: dict) -> dict:

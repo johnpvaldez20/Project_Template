@@ -603,6 +603,7 @@ def example_project(root: Path, project: dict, report: Report) -> dict | None:
 
     A project replaces its use cases and its state machines when it adopts
     the template. The examples must stay valid after that edit.
+    The examples also do not follow the optional policies of the project.
     """
     path = root / EXAMPLE_ARCHITECTURE
     if not path.is_file():
@@ -613,7 +614,7 @@ def example_project(root: Path, project: dict, report: Report) -> dict | None:
     except json.JSONDecodeError as exc:
         report.fail(f"{EXAMPLE_ARCHITECTURE}: invalid JSON: {exc}")
         return None
-    example = dict(project)
+    example = projectfile.plain(project)
     example["architecture"] = block
     return example
 

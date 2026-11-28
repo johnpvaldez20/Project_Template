@@ -26,6 +26,11 @@ The gate checker and CI enforce the rules. A rule in prose only is not a gate.
 7. Ask the gatekeeper for a Gate 2 review and a Gate 3 review.
 8. The gatekeeper squash-merges after `MERGE_APPROVED`.
 
+A packet can lock its tests with `test_paths`.
+The test author then pushes the red tests before Gate 1.
+The `scope` check prints one hash of those tests in each CI run.
+Gate 3 approves only when the hash of the green run equals the hash that Gate 1 recorded.
+
 The gatekeeper writes each verdict. The worker writes the pull request body.
 The gatekeeper account and the worker account are two accounts on the host.
 

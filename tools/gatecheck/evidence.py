@@ -12,6 +12,7 @@ A gatekeeper copies these lines. A gatekeeper does not estimate them.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import re
@@ -143,7 +144,8 @@ def _check_branch(
     if packet is None:
         return
     _check_scope(found, project, packet_id, packet, changed, protected)
-    _check_planned_tests(found, root, packet_id, packet)
+    locked = _locked_files(found, root, packet_id, packet)
+    _check_planned_tests(found, root, packet_id, packet, locked)
 
 
 def _packet_id(branch: str, project: dict) -> str | None:
@@ -210,26 +212,70 @@ def _architecture_paths(changed: list[str], project: dict) -> list[str]:
     return [path for path in changed if any(_under(path, prefix) for prefix in prefixes)]
 
 
-def _check_planned_tests(found: Findings, root: Path, packet_id: str, packet: dict) -> None:
-    """Each test that the plan names must be in the tree by name."""
+def _locked_files(found: Findings, root: Path, packet_id: str, packet: dict) -> list[str] | None:
+    """Print one hash of the locked tests of the head commit.
+
+    Return the paths of those files. Return None when the packet names no test_paths.
+    The hash reads the commit, not the work tree. It changes when a file under
+    test_paths changes its text, its name, or its mode.
+    """
+    paths = payloadrules.locked_paths(packet)
+    if not paths:
+        found.fact(f"packet {packet_id} names no test_paths. Its tests are not locked.")
+        return None
+    entries = _tree_entries(root, paths)
+    found.fact(f"test_files {len(entries)}")
+    if not entries:
+        found.error(
+            f"LOCKED_TESTS_MISSING: no file is under the test_paths of {packet_id}. "
+            "Push the red tests before the code."
+        )
+        return []
+    listing = "".join(f"{mode} {blob}\t{path}\n" for path, mode, blob in entries)
+    found.fact(f"tests_hash {hashlib.sha256(listing.encode('utf-8')).hexdigest()}")
+    return [path for path, _mode, _blob in entries]
+
+
+def _tree_entries(root: Path, paths: list[str]) -> list[tuple[str, str, str]]:
+    """Return the path, the mode, and the blob id of each file under the paths at HEAD."""
+    text = _git(root, "ls-tree", "-r", "-z", "HEAD", "--", *paths, strip=False)
+    entries: set[tuple[str, str, str]] = set()
+    for row in text.split("\0"):
+        head, _tab, path = row.partition("\t")
+        fields = head.split(" ")
+        if path and len(fields) == 3 and fields[1] == "blob":
+            entries.add((path, fields[0], fields[2]))
+    return sorted(entries)
+
+
+def _check_planned_tests(
+    found: Findings, root: Path, packet_id: str, packet: dict, locked: list[str] | None
+) -> None:
+    """Each test that the plan names must be in the tree by name.
+
+    When the tests are locked, the name must be in a file under test_paths.
+    """
     names = sorted(payloadrules.regression_test_names(packet))
     if not names:
         return
-    text = "\n".join(_tree_text(root))
+    where = "product file" if locked is None else "file under test_paths"
+    text = "\n".join(_tree_text(root, locked))
     missing = [name for name in names if not _has_word(text, name)]
     for name in missing:
         found.error(
             f"REGRESSION_TEST_MISSING: the plan of {packet_id} names {name}, "
-            "but no product file contains that name"
+            f"but no {where} contains that name"
         )
     if not missing:
-        found.fact(f"each of the {len(names)} planned regression tests is in the tree")
+        place = "tree" if locked is None else "locked tests"
+        found.fact(f"each of the {len(names)} planned regression tests is in the {place}")
 
 
-def _tree_text(root: Path) -> list[str]:
+def _tree_text(root: Path, only: list[str] | None = None) -> list[str]:
+    """Return the text of each product file, or of each listed file."""
     texts: list[str] = []
-    for relative in repofiles.list_files(root):
-        if relative.startswith(NOT_PRODUCT_PREFIXES):
+    for relative in repofiles.list_files(root) if only is None else only:
+        if only is None and relative.startswith(NOT_PRODUCT_PREFIXES):
             continue
         try:
             texts.append((root / relative).read_text(encoding="utf-8"))

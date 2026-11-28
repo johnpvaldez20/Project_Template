@@ -138,7 +138,8 @@
             }
           }
         },
-        "deterministic": { "type": "boolean" }
+        "deterministic": { "type": "boolean" },
+        "test_paths": { "$ref": "common.schema.json#/$defs/test_paths" }
       }
     },
     "abstraction_audit": {
@@ -175,6 +176,23 @@
       "items": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" }
     },
     "architecture_change": { "type": "boolean" },
+    "tests": {
+      "type": "object",
+      "required": ["hash", "red_run", "author"],
+      "additionalProperties": false,
+      "description": "The locked tests that Gate 1 judged. A PASS that names test_paths has this block. Copy the hash and the red run from the scope check of the CI run on the test commit. Gate 3 approves only this hash.",
+      "properties": {
+        "hash": { "$ref": "common.schema.json#/$defs/sha256" },
+        "red_run": {
+          "$ref": "common.schema.json#/$defs/ci_run",
+          "properties": { "exit_code": { "not": { "const": 0 } } }
+        },
+        "author": {
+          "$ref": "common.schema.json#/$defs/agent",
+          "description": "The agent that wrote the tests. It is not the author of this verdict. It is not the coder."
+        }
+      }
+    },
     "planner_may_code": {
       "type": "object",
       "required": ["allowed", "reason"],

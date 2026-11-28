@@ -60,6 +60,7 @@
   "subsystem_scope": {
     "allowed_files": [
       "src/domain/item.md",
+      "src/domain/tests/",
       "src/domain/other.md"
     ],
     "forbidden_paths": [
@@ -94,7 +95,10 @@
         "asserts": "The item id survives a write and a read."
       }
     ],
-    "deterministic": true
+    "deterministic": true,
+    "test_paths": [
+      "src/domain/tests/"
+    ]
   },
   "abstraction_audit": {
     "introduces_speculative_patterns": false,
@@ -109,5 +113,31 @@
   "layer": "domain",
   "state_machines": [],
   "architecture_change": false,
-  "rejection_reasons": []
+  "rejection_reasons": [],
+  "tests": {
+    "hash": "0f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a6978",
+    "red_run": {
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "command": "python3 -m unittest discover -s tools/gatecheck -v",
+      "exit_code": 1,
+      "run_url": "{{github_base}}/actions/runs/19870000041"
+    },
+    "author": {
+      "agent_id": "qa-example-01",
+      "role": "QA",
+      "runtime": "CLOUD",
+      "host": {
+        "kind": "CURSOR_CLOUD",
+        "name": "worker-host",
+        "arch": "x86_64"
+      },
+      "model": {
+        "provider": "OTHER",
+        "name": "model-b"
+      },
+      "tool": {
+        "name": "CURSOR_CLOUD_AGENT"
+      }
+    }
+  }
 }

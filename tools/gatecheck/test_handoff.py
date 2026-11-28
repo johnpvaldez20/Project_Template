@@ -338,5 +338,99 @@ class ChainTest(HandoffCase):
         self.assert_payload_fails("the payloads name different branches", self.gate2(), gate3)
 
 
+TESTS_HASH = "0f1e2d3c4b5a6978" * 4
+OTHER_HASH = "f0e1d2c3b4a59687" * 4
+
+
+class LockedChainTest(HandoffCase):
+    """The packet names test_paths. Gate 3 approves the tests that Gate 1 judged."""
+
+    def setUp(self) -> None:
+        super().setUp()
+
+        def lock(packet):
+            packet["subsystem_scope"]["allowed_files"].append("src/domain/tests/")
+            packet["verification_plan"]["test_paths"] = ["src/domain/tests/"]
+
+        self.packet = repo_fixture.edit_json(self.root, "docs/design/packets/PKT-0001.json", lock)
+
+    def gate1(self) -> dict:
+        payload = super().gate1()
+        author = copy.deepcopy(payload["provenance"]["worker"])
+        author.update(agent_id="local-qa-01", role="QA")
+        red = self.gate3_runs(self.real("gate3-merge-approved"))["red_run"]
+        payload["tests"] = {"hash": TESTS_HASH, "red_run": red, "author": author}
+        return payload
+
+    def gate2(self) -> dict:
+        payload = super().gate2()
+        payload["diff_hygiene"]["files_modified"].append("src/domain/tests/item_test.md")
+        return payload
+
+    def gate3(self) -> dict:
+        payload = super().gate3()
+        for run in ("red_run", "green_run"):
+            self.gate3_runs(payload)[run]["tests_hash"] = TESTS_HASH
+        return payload
+
+    @staticmethod
+    def gate3_runs(payload: dict) -> dict:
+        return payload["test_integrity_audit"]["regression_test"]
+
+    def test_locked_chain_agrees(self):
+        report = self.check(self.gate1(), self.gate2(), self.gate3())
+        self.assertTrue(report.is_clean(), str(report))
+
+    def test_gate1_test_paths_must_equal_the_packet(self):
+        payload = self.gate1()
+        payload["verification_plan"]["test_paths"] = ["src/domain/tests/item_test.md"]
+        self.assert_payload_fails("Gate 1 test_paths differs from the packet file", payload)
+
+    def test_gate3_hash_must_be_the_gate1_hash(self):
+        gate3 = self.gate3()
+        for run in ("red_run", "green_run"):
+            self.gate3_runs(gate3)[run]["tests_hash"] = OTHER_HASH
+        self.assert_payload_fails(
+            "Gate 3 tests_hash differs from the Gate 1 tests hash", self.gate1(), self.gate2(), gate3
+        )
+
+    def test_gate3_red_run_must_be_the_gate1_red_run(self):
+        gate3 = self.gate3()
+        self.gate3_runs(gate3)["red_run"]["head_sha"] = "b" * 40
+        self.assert_payload_fails(
+            "Gate 3 red_run is not the red run that Gate 1 recorded", self.gate1(), gate3
+        )
+
+    def test_approval_of_a_locked_packet_needs_the_hash(self):
+        self.assert_payload_fails(
+            "the packet names test_paths but the Gate 3 payload records no tests_hash",
+            HandoffCase.gate3(self),
+        )
+
+    def test_coder_does_not_write_the_locked_tests(self):
+        gate1, gate2 = self.gate1(), self.gate2()
+        gate2["provenance"]["worker"]["agent_id"] = gate1["tests"]["author"]["agent_id"]
+        self.assert_payload_fails("The coder does not write the locked tests", gate1, gate2)
+
+    def test_gatekeeper_packet_has_one_agent_for_the_tests_and_the_code(self):
+        gate1, gate2 = self.gate1(), self.gate2()
+        for payload in (gate1, gate2):
+            payload["provenance"]["worker"] = copy.deepcopy(payload["provenance"]["author"])
+            payload["provenance"]["author"] = copy.deepcopy(OWNER)
+        gate1["tests"]["author"] = copy.deepcopy(gate1["provenance"]["worker"])
+        report = self.check(gate1, gate2)
+        self.assertTrue(report.is_clean(), str(report))
+
+
+class UnlockedChainTest(HandoffCase):
+    def test_hash_needs_test_paths_in_the_packet(self):
+        gate3 = self.gate3()
+        for run in ("red_run", "green_run"):
+            gate3["test_integrity_audit"]["regression_test"][run]["tests_hash"] = TESTS_HASH
+        self.assert_payload_fails(
+            "the Gate 3 payload records a tests hash but the packet names no test_paths", gate3
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

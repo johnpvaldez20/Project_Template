@@ -187,13 +187,22 @@ class ExampleCase(unittest.TestCase):
     def packet(self) -> dict:
         return read_json(self.root, "docs/design/packets/PKT-0001.json")
 
-    def errors(self, payload: dict, live: bool = False) -> list[str]:
-        """Return the checker errors. A live payload uses the project catalog."""
+    def errors(
+        self, payload: dict, live: bool = False, values: dict | None = None
+    ) -> list[str]:
+        """Return the checker errors. A live payload uses the project catalog.
+
+        The values are project values for this check only, as in an example set.
+        """
         project = self.project if live else self.context
+        if values:
+            project = projectfile.overlay(project, values)
         return gatecheck.payload_errors(self.schemas, payload, project, self.root)
 
-    def assert_rejected(self, payload: dict, fragment: str, live: bool = False) -> None:
-        errors = self.errors(payload, live)
+    def assert_rejected(
+        self, payload: dict, fragment: str, live: bool = False, values: dict | None = None
+    ) -> None:
+        errors = self.errors(payload, live, values)
         self.assertTrue(
             any(fragment in line for line in errors),
             f"no error contains {fragment!r}: {errors}",

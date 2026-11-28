@@ -19,6 +19,7 @@ PLACEHOLDER_IDENTITY = {
     "owner_login": "replace-me",
 }
 UNSET_LANGUAGE = "undecided"
+OPTIONAL_VALUES = {"policy": ("locked_tests",)}
 
 _LAYER_NAME = re.compile(r"^[a-z][a-z0-9-]*$")
 
@@ -27,6 +28,20 @@ def is_template(project: dict) -> bool:
     """True when each identity field still holds the template placeholder."""
     identity = project["project"]
     return all(identity.get(key) == value for key, value in PLACEHOLDER_IDENTITY.items())
+
+
+def plain(project: dict) -> dict:
+    """Return a copy of the project file without its optional values.
+
+    The examples do not follow the optional policies of a project.
+    An example set names the values that it needs.
+    """
+    copy = dict(project)
+    for section, names in OPTIONAL_VALUES.items():
+        copy[section] = {
+            key: value for key, value in project[section].items() if key not in names
+        }
+    return copy
 
 
 def overlay(project: dict, values: dict) -> dict:

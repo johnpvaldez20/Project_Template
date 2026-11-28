@@ -222,6 +222,7 @@
               "COVERAGE_BELOW_FLOOR",
               "REGRESSION_TEST_MISSING",
               "REGRESSION_TEST_NOT_RED",
+              "LOCKED_TEST_CHANGED",
               "LOCAL_RUN_ONLY",
               "REVERT_ORDERED"
             ]
@@ -269,6 +270,10 @@
         "run_url": {
           "type": "string",
           "pattern": "^https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+$"
+        },
+        "tests_hash": {
+          "$ref": "common.schema.json#/$defs/sha256",
+          "description": "The tests hash that the scope check of this run printed. A packet with test_paths has it on the red run and on the green run. An approval needs the two values to be equal."
         }
       }
     }

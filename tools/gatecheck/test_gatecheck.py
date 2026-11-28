@@ -357,6 +357,29 @@ class AdoptionTest(repo_fixture.RepoCopyCase):
         repo_fixture.edit_json(self.root, "docs/design/packets/PKT-0001.json", packet)
         self.assert_clean()
 
+    def test_project_can_lock_its_tests(self):
+        def lock(packet):
+            packet["subsystem_scope"]["allowed_files"].append("src/domain/tests/")
+            packet["verification_plan"]["test_paths"] = ["src/domain/tests/"]
+
+        repo_fixture.edit_json(self.root, "docs/design/packets/PKT-0001.json", lock)
+        repo_fixture.edit_json(
+            self.root,
+            ".governance/project.json",
+            lambda project: project["policy"].update(locked_tests=True),
+        )
+        self.assert_clean()
+
+    def test_locked_tests_policy_applies_to_the_packets_of_the_project(self):
+        repo_fixture.edit_json(
+            self.root,
+            ".governance/project.json",
+            lambda project: project["policy"].update(locked_tests=True),
+        )
+        failures = self.failures()
+        self.assertEqual(len(failures), 1, failures)
+        self.assertIn("PKT-0001.json: policy.locked_tests requires", failures[0])
+
     def test_examples_need_their_architecture_file(self):
         (self.root / "docs/governance/examples/architecture.json").unlink()
         self.assert_fails_with("missing docs/governance/examples/architecture.json")

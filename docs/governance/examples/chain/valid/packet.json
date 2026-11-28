@@ -54,7 +54,8 @@
   },
   "subsystem_scope": {
     "allowed_files": [
-      "src/domain/item.md"
+      "src/domain/item.md",
+      "src/domain/tests/"
     ],
     "forbidden_paths": [
       "docs/governance/"
@@ -88,7 +89,10 @@
         "asserts": "The item id survives a write and a read."
       }
     ],
-    "deterministic": true
+    "deterministic": true,
+    "test_paths": [
+      "src/domain/tests/"
+    ]
   },
   "abstraction_audit": {
     "introduces_speculative_patterns": false,

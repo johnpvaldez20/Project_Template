@@ -31,6 +31,7 @@ def extra_errors(payload: dict, project: dict, root: Path | None = None) -> list
     errors.extend(_provenance_errors(payload, project))
     errors.extend(_scope_errors(payload, project))
     errors.extend(_definition_path_errors(payload))
+    errors.extend(_locked_plan_errors(payload, project))
     if payload.get("gate") == "G2_CODING":
         errors.extend(_gate2_errors(payload, project))
     if payload.get("gate") == "G3_QA_MERGE":
@@ -65,6 +66,21 @@ def json_object(text: str) -> dict:
 def allowed_files(payload: dict) -> list[str]:
     """Return the allowed_files of a packet or a Gate 1 payload."""
     return _strings(_dict(payload.get("subsystem_scope")).get("allowed_files"))
+
+
+def locked_paths(payload: dict) -> list[str]:
+    """Return the test_paths of a packet or a Gate 1 payload."""
+    return _strings(_dict(payload.get("verification_plan")).get("test_paths"))
+
+
+def path_covers(entry: str, path: str) -> bool:
+    """True when a scope entry names the path, or names a directory that holds it."""
+    return entry == path or (entry.endswith("/") and path.startswith(entry))
+
+
+def policy_is_on(project: dict, name: str) -> bool:
+    """True when the project file sets an optional policy to true."""
+    return project["policy"].get(name) is True
 
 
 def regression_test_names(payload: dict) -> set[str]:
@@ -181,6 +197,9 @@ def _named_agents(payload: dict) -> dict[str, dict]:
     merged_by = _dict(payload.get("merge")).get("merged_by")
     if isinstance(merged_by, dict):
         agents["merged_by"] = merged_by
+    tests_author = _dict(payload.get("tests")).get("author")
+    if isinstance(tests_author, dict):
+        agents["tests.author"] = tests_author
     return agents
 
 
@@ -192,6 +211,9 @@ def _separation_errors(agents: dict[str, dict]) -> list[str]:
             "the author of a gate verdict must be a GATEKEEPER or an OWNER. "
             "A worker does not write a verdict. Ask the gatekeeper for the verdict."
         )
+    test_author_id = agents.get("tests.author", {}).get("agent_id")
+    if isinstance(test_author_id, str) and author.get("agent_id") == test_author_id:
+        errors.append("author is the test author; the gatekeeper does not judge its own tests")
     worker_id = agents.get("worker", {}).get("agent_id")
     if not isinstance(worker_id, str):
         return errors
@@ -251,6 +273,50 @@ def _scope_path_errors(raw: str, payload: dict, project: dict) -> list[str]:
     if is_packet and _amendment_blocked(raw, payload, project):
         errors.append(f"packet amendment path {raw} requires gatekeeper_packet true")
     return errors
+
+
+def _locked_plan_errors(payload: dict, project: dict) -> list[str]:
+    """Rules on test_paths, and on the tests block of a Gate 1 verdict."""
+    gate = payload.get("gate")
+    if gate not in ("PACKET", "G1_PLANNING"):
+        return []
+    paths = locked_paths(payload)
+    errors = _test_path_errors(paths, allowed_files(payload))
+    if not paths and _plan_is_final(payload) and policy_is_on(project, "locked_tests"):
+        errors.append("policy.locked_tests requires verification_plan.test_paths")
+    if gate == "G1_PLANNING":
+        errors.extend(_tests_block_errors(payload, paths))
+    return errors
+
+
+def _test_path_errors(paths: list[str], allowed: list[str]) -> list[str]:
+    errors: list[str] = []
+    for path in paths:
+        if not path_is_normal(path):
+            errors.append(f"test path {path} is not a normal repository path")
+        elif not any(path_covers(entry, path) for entry in allowed):
+            errors.append(f"test path {path} is not in allowed_files")
+    return errors
+
+
+def _plan_is_final(payload: dict) -> bool:
+    """True for a READY packet and for a Gate 1 PASS."""
+    if payload.get("gate") == "PACKET":
+        return payload.get("status") == "READY"
+    return payload.get("verdict") == "PASS"
+
+
+def _tests_block_errors(payload: dict, paths: list[str]) -> list[str]:
+    if "tests" not in payload:
+        if paths and payload.get("verdict") == "PASS":
+            return [
+                "Gate 1 PASS names test_paths but has no tests block. "
+                "Gate 1 judges the red tests before the coding starts."
+            ]
+        return []
+    if not paths:
+        return ["the tests block needs verification_plan.test_paths"]
+    return []
 
 
 def _definition_path_errors(payload: dict) -> list[str]:
@@ -329,7 +395,26 @@ def _gate3_errors(payload: dict, project: dict) -> list[str]:
     green = _dict(regression.get("green_run"))
     if regression.get("required") is True and green.get("head_sha") != github.get("head_sha"):
         errors.append("green_run.head_sha does not match github.head_sha")
+    errors.extend(_tests_hash_errors(regression, project))
     return errors
+
+
+def _tests_hash_errors(regression: dict, project: dict) -> list[str]:
+    """On an approval, the green run has the tests hash of the red run."""
+    red = _dict(regression.get("red_run")).get("tests_hash")
+    green = _dict(regression.get("green_run")).get("tests_hash")
+    if red is None and green is None:
+        if policy_is_on(project, "locked_tests") and regression.get("required") is True:
+            return ["policy.locked_tests requires tests_hash on red_run and on green_run"]
+        return []
+    if red is None or green is None:
+        return ["red_run and green_run must each record tests_hash"]
+    if red != green:
+        return [
+            "green_run.tests_hash differs from red_run.tests_hash. "
+            "A locked test changed after the red run."
+        ]
+    return []
 
 
 def _evidence_errors(github: dict, evidence: dict) -> list[str]:

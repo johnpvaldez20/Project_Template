@@ -248,6 +248,96 @@ class PullRequestTest(GitRepoCase):
         path.write_text(path.read_text(encoding="utf-8") + text, encoding="utf-8")
 
 
+class LockedTestsTest(GitRepoCase):
+    """The packet names test_paths. The check prints one hash of those files."""
+
+    TEST_FILE = "src/domain/tests/item_test.md"
+
+    def setUp(self) -> None:
+        super().setUp()
+
+        def lock(packet):
+            packet["subsystem_scope"]["allowed_files"].append("src/domain/tests/")
+            packet["verification_plan"]["test_paths"] = ["src/domain/tests/"]
+
+        self.edit_packet(lock)
+        self.commit("lock the tests of the plan")
+        self.git("checkout", "-q", "-b", BRANCH)
+
+    def hash_of_tests(self) -> str:
+        report = self.check()
+        self.assertTrue(report.is_clean(), str(report))
+        lines = [fact for fact in report.facts if fact.startswith("tests_hash ")]
+        self.assertEqual(len(lines), 1, report.facts)
+        value = lines[0].split(" ", 1)[1]
+        self.assertRegex(value, "^[0-9a-f]{64}$")
+        return value
+
+    def test_red_tests_give_a_hash(self):
+        self.write(self.TEST_FILE)
+        self.commit("add the red tests")
+        self.hash_of_tests()
+        facts = self.check().facts
+        self.assertIn("test_files 1", facts)
+        self.assertIn("each of the 3 planned regression tests is in the locked tests", facts)
+
+    def test_code_commit_keeps_the_hash(self):
+        self.write(self.TEST_FILE)
+        self.commit("add the red tests")
+        red = self.hash_of_tests()
+        self.write("src/domain/item.md", "record Item\n")
+        self.commit("add the item record")
+        self.assertEqual(self.hash_of_tests(), red)
+
+    def test_changed_test_changes_the_hash(self):
+        self.write(self.TEST_FILE)
+        self.commit("add the red tests")
+        red = self.hash_of_tests()
+        self.write(self.TEST_FILE, TESTS + "one more line\n")
+        self.commit("change a locked test")
+        self.assertNotEqual(self.hash_of_tests(), red)
+
+    def test_new_file_in_a_test_path_changes_the_hash(self):
+        self.write(self.TEST_FILE)
+        self.commit("add the red tests")
+        red = self.hash_of_tests()
+        self.write("src/domain/tests/helper.md", "helper\n")
+        self.commit("add a file to the locked tests")
+        self.assertNotEqual(self.hash_of_tests(), red)
+
+    def test_hash_is_evidence_for_the_commit(self):
+        self.write(self.TEST_FILE)
+        self.commit("add the red tests")
+        red = self.hash_of_tests()
+        self.write(self.TEST_FILE, TESTS + "a change that is not in a commit\n")
+        self.assertEqual(self.hash_of_tests(), red)
+
+    def test_branch_without_the_tests_fails(self):
+        self.write("src/domain/item.md")
+        self.commit("code before the tests")
+        self.assert_pr_fails("LOCKED_TESTS_MISSING: no file is under the test_paths of PKT-0001")
+
+    def test_planned_test_must_be_in_a_locked_file(self):
+        self.write(self.TEST_FILE, "item_id_present_after_save\nitem_draft_to_active\n")
+        self.write("src/domain/item.md", "item_active_to_archived\n")
+        self.commit("put one test name outside the locked tests")
+        self.assert_pr_fails(
+            "REGRESSION_TEST_MISSING: the plan of PKT-0001 names item_active_to_archived, "
+            "but no file under test_paths contains that name"
+        )
+
+
+class UnlockedTestsTest(GitRepoCase):
+    def test_packet_without_test_paths_gets_a_notice(self):
+        self.git("checkout", "-q", "-b", BRANCH)
+        self.write("src/domain/item.md")
+        self.commit("add the item record")
+        report = self.check()
+        self.assertTrue(report.is_clean(), str(report))
+        self.assertIn("packet PKT-0001 names no test_paths. Its tests are not locked.", report.facts)
+        self.assertFalse(any(fact.startswith("tests_hash") for fact in report.facts))
+
+
 JUNIT = """<?xml version="1.0" encoding="utf-8"?>
 <testsuites>
   <testsuite name="unit" tests="3">

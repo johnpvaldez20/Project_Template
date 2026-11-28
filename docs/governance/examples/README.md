@@ -100,10 +100,20 @@ Thus a set can show a rule that needs two payloads.
 ### Set `chain`
 
 The set `chain` is the full chain of one packet.
+The packet locks its tests. Its project values set `policy.locked_tests` true.
 
 | Invalid file | The defect |
 |---|---|
 | `gate1-pass-scope-differs-from-the-packet` | The Gate 1 PASS lists a file that the packet file does not list |
+| `gate1-pass-without-the-tests-block` | PASS that names `test_paths` and has no `tests` block |
+| `gate1-judge-is-the-test-author` | The author of the Gate 1 verdict wrote the tests |
 | `gate2-coder-is-the-planner` | The coder of Gate 2 is the planner of Gate 1, and Gate 1 did not permit it |
+| `gate2-coder-is-the-test-author` | The coder of Gate 2 wrote the locked tests |
+| `gate3-green-run-has-another-tests-hash` | The tests hash of the green run is not the hash of the red run |
+| `gate3-tests-hash-differs-from-gate1` | Gate 3 approves a tests hash that Gate 1 did not record |
+| `gate3-approval-without-the-tests-hash` | Approval of a packet with locked tests and no tests hash |
+| `gate3-red-run-is-not-the-gate1-red-run` | The red run of Gate 3 is on another commit than the red run of Gate 1 |
+| `packet-test-path-outside-allowed-files` | A test path is not in `allowed_files` |
+| `packet-ready-without-test-paths` | READY packet with no `test_paths` while `policy.locked_tests` is true |
 | `gate3-head-differs-from-gate2` | Gate 3 judges a head SHA that Gate 2 did not judge |
 | `gate3-qa-worker-is-the-coder` | The QA worker of Gate 3 is the coder of Gate 2 |

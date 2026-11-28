@@ -136,7 +136,8 @@
             }
           }
         },
-        "deterministic": { "type": "boolean" }
+        "deterministic": { "type": "boolean" },
+        "test_paths": { "$ref": "common.schema.json#/$defs/test_paths" }
       }
     },
     "abstraction_audit": {

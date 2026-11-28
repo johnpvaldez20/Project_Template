@@ -276,5 +276,158 @@ class Gate3EvidenceTest(repo_fixture.ExampleCase):
         self.assert_rejected(payload, "$/github/head_sha: does not match pattern")
 
 
+TESTS_HASH = "0f1e2d3c4b5a6978" * 4
+OTHER_HASH = "f0e1d2c3b4a59687" * 4
+LOCKED = {"policy": {"locked_tests": True}}
+
+
+class LockedTestsCase(repo_fixture.ExampleCase):
+    """Payloads of a packet that names test_paths."""
+
+    def locked_gate1(self) -> dict:
+        payload = self.example("gate1-pass")
+        payload["subsystem_scope"]["allowed_files"].append("docs/design/tests/")
+        payload["verification_plan"]["test_paths"] = ["docs/design/tests/"]
+        author = copy.deepcopy(payload["provenance"]["worker"])
+        author.update(agent_id="local-qa-01", role="QA")
+        payload["tests"] = {
+            "hash": TESTS_HASH,
+            "red_run": {
+                "head_sha": "a" * 40,
+                "command": "python3 -m unittest discover -s tools/gatecheck -v",
+                "exit_code": 1,
+                "run_url": payload["handoff_artifact"]["url"].split("/issues/")[0]
+                + "/actions/runs/1001",
+            },
+            "author": author,
+        }
+        return payload
+
+    def locked_gate3(self) -> dict:
+        payload = self.example("gate3-merge-approved")
+        runs = payload["test_integrity_audit"]["regression_test"]
+        runs["red_run"]["tests_hash"] = TESTS_HASH
+        runs["green_run"]["tests_hash"] = TESTS_HASH
+        return payload
+
+
+class LockedPlanTest(LockedTestsCase):
+    def test_gate1_pass_with_locked_tests_is_valid(self):
+        self.assertEqual(self.errors(self.locked_gate1()), [])
+        self.assertEqual(self.errors(self.locked_gate1(), values=LOCKED), [])
+
+    def test_test_path_must_be_in_allowed_files(self):
+        payload = self.locked_gate1()
+        payload["verification_plan"]["test_paths"] = ["docs/other/tests/"]
+        self.assert_rejected(payload, "test path docs/other/tests/ is not in allowed_files")
+
+    def test_allowed_file_does_not_put_its_directory_in_scope(self):
+        payload = self.locked_gate1()
+        payload["subsystem_scope"]["allowed_files"][-1] = "docs/design/tests/item_test.md"
+        self.assert_rejected(payload, "test path docs/design/tests/ is not in allowed_files")
+
+    def test_test_path_can_be_one_file_in_an_allowed_directory(self):
+        payload = self.locked_gate1()
+        payload["verification_plan"]["test_paths"] = ["docs/design/tests/item_test.md"]
+        self.assertEqual(self.errors(payload), [])
+
+    def test_test_path_must_be_normal(self):
+        payload = self.locked_gate1()
+        payload["verification_plan"]["test_paths"] = ["docs/design/tests/../tests/"]
+        self.assert_rejected(payload, "test path docs/design/tests/../tests/ is not a normal")
+
+    def test_packet_test_path_must_be_in_allowed_files(self):
+        packet = self.packet()
+        packet["verification_plan"]["test_paths"] = ["src/domain/tests/"]
+        self.assert_rejected(packet, "test path src/domain/tests/ is not in allowed_files", live=True)
+
+    def test_gate1_pass_with_test_paths_needs_the_tests_block(self):
+        payload = self.locked_gate1()
+        del payload["tests"]
+        self.assert_rejected(payload, "Gate 1 PASS names test_paths but has no tests block")
+
+    def test_gate1_reject_can_come_before_the_tests(self):
+        payload = self.example("gate1-reject-prose-plan")
+        payload["subsystem_scope"]["allowed_files"].append("docs/design/tests/")
+        payload["verification_plan"]["test_paths"] = ["docs/design/tests/"]
+        self.assertEqual(self.errors(payload), [])
+
+    def test_tests_block_needs_test_paths(self):
+        payload = self.locked_gate1()
+        del payload["verification_plan"]["test_paths"]
+        self.assert_rejected(payload, "the tests block needs verification_plan.test_paths")
+
+    def test_red_run_of_the_tests_must_fail(self):
+        payload = self.locked_gate1()
+        payload["tests"]["red_run"]["exit_code"] = 0
+        self.assert_rejected(payload, "$/tests/red_run/exit_code: matched not schema")
+
+    def test_tests_hash_must_be_a_sha256(self):
+        payload = self.locked_gate1()
+        payload["tests"]["hash"] = "0f1e2d3"
+        self.assert_rejected(payload, "$/tests/hash: does not match pattern")
+
+    def test_gatekeeper_does_not_judge_its_own_tests(self):
+        payload = self.locked_gate1()
+        payload["tests"]["author"] = copy.deepcopy(payload["provenance"]["author"])
+        self.assert_rejected(payload, "author is the test author")
+
+    def test_test_author_agent_is_checked(self):
+        payload = self.locked_gate1()
+        payload["tests"]["author"]["runtime"] = "CLOUD"
+        self.assert_rejected(payload, "tests.author host kind OWNER_MACHINE does not match runtime CLOUD")
+
+    def test_policy_requires_test_paths_on_a_gate1_pass(self):
+        payload = self.example("gate1-pass")
+        self.assertEqual(self.errors(payload), [])
+        self.assert_rejected(
+            payload, "policy.locked_tests requires verification_plan.test_paths", values=LOCKED
+        )
+
+    def test_policy_requires_test_paths_on_a_ready_packet(self):
+        self.assert_rejected(
+            self.packet(),
+            "policy.locked_tests requires verification_plan.test_paths",
+            live=True,
+            values=LOCKED,
+        )
+
+    def test_policy_does_not_apply_to_a_reject(self):
+        self.assertEqual(self.errors(self.example("gate1-reject-prose-plan"), values=LOCKED), [])
+
+
+class LockedEvidenceTest(LockedTestsCase):
+    def test_approval_with_one_hash_on_the_two_runs_is_valid(self):
+        self.assertEqual(self.errors(self.locked_gate3()), [])
+        self.assertEqual(self.errors(self.locked_gate3(), values=LOCKED), [])
+
+    def test_green_run_must_have_the_hash_of_the_red_run(self):
+        payload = self.locked_gate3()
+        payload["test_integrity_audit"]["regression_test"]["green_run"]["tests_hash"] = OTHER_HASH
+        self.assert_rejected(payload, "green_run.tests_hash differs from red_run.tests_hash")
+
+    def test_each_run_must_record_the_hash(self):
+        payload = self.locked_gate3()
+        del payload["test_integrity_audit"]["regression_test"]["red_run"]["tests_hash"]
+        self.assert_rejected(payload, "red_run and green_run must each record tests_hash")
+
+    def test_policy_requires_the_hash_on_an_approval(self):
+        payload = self.example("gate3-merge-approved")
+        self.assertEqual(self.errors(payload), [])
+        self.assert_rejected(
+            payload, "policy.locked_tests requires tests_hash on red_run and on green_run", values=LOCKED
+        )
+
+    def test_reject_can_report_a_changed_test(self):
+        payload = self.locked_gate3()
+        payload["test_integrity_audit"]["regression_test"]["green_run"]["tests_hash"] = OTHER_HASH
+        payload["verdict"] = "REJECT_TO_CODING"
+        del payload["merge"]
+        payload["blocking_defects"] = [
+            {"code": "LOCKED_TEST_CHANGED", "message": "The tests hash of the green run is not the hash of the red run."}
+        ]
+        self.assertEqual(self.errors(payload, values=LOCKED), [])
+
+
 if __name__ == "__main__":
     unittest.main()

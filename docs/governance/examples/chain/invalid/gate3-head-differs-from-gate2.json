@@ -85,13 +85,15 @@
         "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "command": "python3 -m unittest discover -s tools/gatecheck -v",
         "exit_code": 1,
-        "run_url": "{{github_base}}/actions/runs/19870000041"
+        "run_url": "{{github_base}}/actions/runs/19870000041",
+        "tests_hash": "0f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a6978"
       },
       "green_run": {
         "head_sha": "cccccccccccccccccccccccccccccccccccccccc",
         "command": "python3 -m unittest discover -s tools/gatecheck -v",
         "exit_code": 0,
-        "run_url": "{{github_base}}/actions/runs/19870000045"
+        "run_url": "{{github_base}}/actions/runs/19870000045",
+        "tests_hash": "0f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a6978"
       },
       "reproduces_failure_without_patch": true
     }

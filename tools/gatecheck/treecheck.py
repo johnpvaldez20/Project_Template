@@ -20,6 +20,7 @@ WORKFLOWS_DIR = ".github/workflows/"
 PRODUCT_CI_PATHS = (WORKFLOWS_DIR, ".github/dependabot.yml")
 RULESET_PATH = ".github/rulesets/main.json"
 ISSUE_FORM = ".github/ISSUE_TEMPLATE/work-packet.yml"
+PR_CHECK = "gatecheck.py --pr"
 REQUIRED_RULES = (
     "deletion",
     "non_fast_forward",
@@ -151,7 +152,25 @@ def _ci_workflow_errors(code: str, project: dict) -> list[str]:
         errors.append("workflow must check out github.event.pull_request.head.sha")
     if not re.search(r"fetch-depth:\s*0\b", code):
         errors.append("workflow checkout needs fetch-depth: 0 for the pull request check")
+    if project["policy"].get("locked_tests") is True and _scope_is_after_test(code, project):
+        errors.append(
+            "the pull request check must run before the test check. "
+            "The red run must print the tests hash."
+        )
     return errors
+
+
+def _scope_is_after_test(code: str, project: dict) -> bool:
+    """True when the workflow runs the test check before the pull request check.
+
+    A step that fails stops the job. The tests fail in the red run.
+    """
+    commands = project["ci"]["check_commands"]
+    test = commands.get(project["ci"]["test_check"], "")
+    scope = [command for command in commands.values() if command.endswith(PR_CHECK)]
+    if not scope or test not in code or scope[0] not in code:
+        return False
+    return code.index(scope[0]) > code.index(test)
 
 
 def _hardening_errors(code: str) -> list[str]:

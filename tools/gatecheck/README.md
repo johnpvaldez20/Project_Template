@@ -68,6 +68,8 @@ On a `pkt/<id>-<slug>` branch, it reads the packet file from the base commit.
 It fails on a file outside `allowed_files`.
 It fails on a protected path without a gatekeeper packet.
 It fails when a planned regression test is not in the tree.
+For a packet with `test_paths`, it prints `tests_hash`: one hash of the locked tests on the head commit.
+It then fails when no file is under those paths.
 
 ## What it checks
 
@@ -93,6 +95,9 @@ It fails when a planned regression test is not in the tree.
 19. The tree has no forbidden construct from the project file.
 20. The tree has no environment file and no text with the shape of a secret.
 21. The coder is not the planner, unless the Gate 1 verdict permits it.
+22. A packet with `test_paths` has locked tests. Each test path is in `allowed_files`.
+23. A Gate 3 approval has the tests hash of the red run, and the hash that Gate 1 recorded.
+24. The test author is not the coder. The test author is not the author of the Gate 1 verdict.
 
 ## Modules
 

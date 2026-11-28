@@ -59,7 +59,8 @@
   },
   "diff_hygiene": {
     "files_modified": [
-      "src/domain/item.md"
+      "src/domain/item.md",
+      "src/domain/tests/item_test.md"
     ],
     "out_of_scope_files": [],
     "contains_unrelated_formatting": false,

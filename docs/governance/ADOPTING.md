@@ -97,6 +97,23 @@ It fails when the coverage is below `policy.coverage_floor_percent`.
 The coverage report can be Cobertura XML, JaCoCo XML, or LCOV.
 The template cannot turn the network off for you. That step depends on the stack.
 
+## Lock the tests
+
+A packet can name `verification_plan.test_paths`. Those files are the locked tests.
+The coder cannot change a locked test without a change of the tests hash.
+
+1. Put each test path in `allowed_files` of the packet.
+2. Let the test author push the tests to the packet branch before Gate 1.
+3. Copy `tests_hash` from the `scope` check of that CI run into the Gate 1 verdict.
+4. Let the coder push the code to the same branch.
+5. Copy `tests_hash` from the `scope` check of the green run into the Gate 3 verdict.
+6. Keep the `scope` step before each test step in the workflow.
+7. Set `policy.locked_tests` true to require `test_paths` on each READY packet.
+
+Gate 3 approves only when the hash of the green run equals the hash of the red run.
+The test author is not the coder. The test author is not the author of the Gate 1 verdict.
+The example set `docs/governance/examples/chain/` shows each payload.
+
 ## Set the forbidden constructs
 
 `policy.forbidden_constructs` is empty in the template.

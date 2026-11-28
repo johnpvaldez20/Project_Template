@@ -140,6 +140,7 @@ Section 12 states the host rules that make two accounts necessary.
 | Step | Artifact | Producer |
 |---|---|---|
 | Plan | Issue `PKT-NNNN: <title>`, label `gate-1:pending` | PLANNER |
+| Tests | Branch `pkt/<id>-<slug>`, a pull request, and the red tests. Only for a packet with `test_paths`. | QA |
 | Gate 1 | Issue comment with the Gate 1 JSON. Label `gate-1:pass` or `gate-1:reject` | GATEKEEPER |
 | Code | Branch `pkt/<id>-<slug>` and a pull request. Open it before the work is green. | CODER |
 | CI | Check runs from the workflow on the head SHA | CI |
@@ -151,6 +152,12 @@ Section 12 states the host rules that make two accounts necessary.
 
 Use the packet id prefix from the project file.
 The table shows the default prefix.
+
+A packet can lock its tests. Such a packet names `test_paths`.
+The test author then makes the branch and the pull request.
+The test author pushes the red tests before Gate 1.
+The coder pushes the code to the same branch after Gate 1 PASS.
+Section 5 and section 7.2 state the rules.
 
 Post a payload in this fence:
 
@@ -223,6 +230,14 @@ A plan passes only when all of these are true.
    `layer` is a key in `architecture.layers`.
    Each allowed file is under that layer, or under `architecture.layer_exempt_prefixes`.
    Section 16 states the test names and the architecture-change rule.
+10. A packet with `verification_plan.test_paths` has locked tests.
+    Each test path is in `allowed_files`.
+    The test author pushes the tests to the packet branch before this verdict.
+    A PASS has the `tests` block: the tests hash, the red run, and the test author.
+    Copy the hash and the run from the `scope` check of the CI run on the test commit.
+    The test author is not the author of the verdict.
+    A REJECT can come before the tests exist.
+    When `policy.locked_tests` is true, each READY packet and each PASS names `test_paths`.
 
 Packet files in `docs/design/packets/` use `packet.schema.json`.
 They are plans, not verdicts.
@@ -231,7 +246,7 @@ A `BLOCKED` plan names `blocked_on` and does not start coding.
 
 CI reads the packet file, not the Gate 1 comment.
 A Gate 1 PASS states the same scope as the packet file.
-The allowed files, the use cases, the layer, the state machines, and the test names are equal.
+The allowed files, the use cases, the layer, the state machines, the test names, and the test paths are equal.
 The `--payload` check compares them.
 When they differ, amend the packet file first.
 
@@ -310,6 +325,19 @@ A READY packet has `regression_required` true.
 Its plan names one or more regression tests.
 A Gate 3 approval for that packet sets `regression_test.required` true.
 The `--payload` check compares the Gate 3 payload with the packet file.
+
+A packet with `test_paths` has locked tests.
+The `scope` check prints `tests_hash` in each CI run.
+The hash is for the files under `test_paths` on that commit.
+The red run and the green run each record `tests_hash`.
+`MERGE_APPROVED` requires the two values to be equal.
+The `--payload` check compares that value with the hash in the Gate 1 verdict.
+It also compares the red run with the red run in the Gate 1 verdict.
+A change to a locked test gives a different hash. The defect code is `LOCKED_TEST_CHANGED`.
+Only the test author changes a locked test.
+Gate 1 then judges the tests again and records the new hash.
+The Gate 2 worker is not the test author.
+A gatekeeper packet and an architecture packet are exempt from that last rule.
 
 Tests use fixed seeds, committed fixtures, and a temp directory per test.
 Tests do not use the wall clock.
@@ -420,6 +448,12 @@ On a `pkt/` branch, it reads the packet file from the base commit.
 It fails on a file outside `allowed_files`.
 It fails on a protected path without a gatekeeper packet.
 It fails when a planned regression test is not in the tree.
+For a packet with `test_paths`, it prints `tests_hash`.
+It then fails when no file is under those paths.
+It then fails when a planned regression test is not in a file under those paths.
+The `scope` step runs before each test step. A step that fails stops the job.
+The tests fail in the red run, and that run must print the hash.
+When `policy.locked_tests` is true, the checker fails on the other order.
 A branch with another name is not a packet branch.
 It gets no gate verdict. Only the owner merges it.
 

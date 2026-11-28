@@ -56,6 +56,7 @@ The title starts with the packet id.
 - [ ] No test uses the network, the wall clock, or the home directory.
 - [ ] No test is skipped. No test is an expected failure.
 - [ ] No assertion of an old test is weaker.
+- [ ] No file under `test_paths` changed after the red run. The tests hash is the same.
 - [ ] The coverage in CI is at or above `policy.coverage_floor_percent`.
 
 ## Secrets
@@ -73,6 +74,9 @@ The title starts with the packet id.
 - **Name:**
 - **Red run (fails without the change):** <CI URL>
 - **Green run (passes on this head):** <CI URL>
+- **Test paths:** <the `test_paths` of the packet, or none>
+- **Tests hash of the red run:** <the `tests_hash` line of the `scope` check, or none>
+- **Tests hash of this head:** <the `tests_hash` line of the `scope` check, or none>
 
 ## Local runs (advisory, zero weight)
 
