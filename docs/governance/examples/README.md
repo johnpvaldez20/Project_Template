@@ -79,3 +79,30 @@ The checker fails when a row is missing.
 Valid Gate 2 and Gate 3 files omit `issue_number` and `base_sha`.
 Those fields stay optional on a verdict.
 They are forbidden in a packet file.
+
+## Example sets
+
+A set is a directory on this page level that has the file `project-values.json`.
+That file holds project values. The checker lays them over the project file for that set only.
+An object in that file replaces only the keys that it names.
+The values of your project file do not change a set.
+
+`valid/` in a set holds the chain of one packet: the packet file and the verdict of each gate.
+The checker checks each payload alone.
+It compares each verdict with the packet file of the set.
+It compares the verdicts with each other, as `--payload` does.
+
+`invalid/` in a set holds payloads with one defect.
+An invalid payload takes the place of the valid payload of the same gate.
+The chain must then have an error.
+Thus a set can show a rule that needs two payloads.
+
+### Set `chain`
+
+The set `chain` is the full chain of one packet.
+
+| Invalid file | The defect |
+|---|---|
+| `gate1-pass-scope-differs-from-the-packet` | The Gate 1 PASS lists a file that the packet file does not list |
+| `gate3-head-differs-from-gate2` | Gate 3 judges a head SHA that Gate 2 did not judge |
+| `gate3-qa-worker-is-the-coder` | The QA worker of Gate 3 is the coder of Gate 2 |

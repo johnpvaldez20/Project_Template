@@ -36,8 +36,10 @@ import treecheck
 SCHEMAS_DIR = "docs/governance/schemas"
 VALID_DIR = "docs/governance/examples/valid"
 INVALID_DIR = "docs/governance/examples/invalid"
+EXAMPLES_DIR = "docs/governance/examples"
 EXAMPLE_ARCHITECTURE = "docs/governance/examples/architecture.json"
 EXAMPLE_INDEX = "docs/governance/examples/README.md"
+SET_VALUES = "project-values.json"
 PACKETS_DIR = "docs/design/packets"
 CONFIG_PATH = ".governance/project.json"
 
@@ -641,6 +643,8 @@ def _check_examples(
                 report,
                 must_reject=relative == INVALID_DIR,
             )
+    for directory in _set_directories(root):
+        _check_example_set(schemas, root, directory, example, report)
     _check_example_index(root, report)
 
 
@@ -648,12 +652,123 @@ def _check_example_index(root: Path, report: Report) -> None:
     """Each invalid example must have a row in the examples page."""
     index = root / EXAMPLE_INDEX
     text = index.read_text(encoding="utf-8") if index.is_file() else ""
+    paths = sorted((root / INVALID_DIR).glob("*.json"))
+    for directory in _set_directories(root):
+        paths.extend(sorted((directory / "invalid").glob("*.json")))
     missing = [
         f"{_rel(root, path)} has no row in {EXAMPLE_INDEX}"
-        for path in sorted((root / INVALID_DIR).glob("*.json"))
+        for path in paths
         if f"`{path.stem}`" not in text
     ]
     report.record(missing, "each invalid example has a row in the examples page")
+
+
+def _set_directories(root: Path) -> list[Path]:
+    """A set is a directory of the examples that has its own project values."""
+    return sorted(path.parent for path in (root / EXAMPLES_DIR).glob(f"*/{SET_VALUES}"))
+
+
+def _check_example_set(
+    schemas: schema_validate.SchemaSet, root: Path, directory: Path, base: dict, report: Report
+) -> None:
+    """Check the chain of one set: the packet file and the verdicts of its gates.
+
+    A valid payload has no error alone, against the packet, and against the other gates.
+    An invalid payload takes the place of the valid payload of its gate. The chain
+    must then have an error.
+    """
+    name = _rel(root, directory)
+    project = _set_project(schemas, directory, base, name, report)
+    if project is None:
+        return
+    valid = _set_payloads(root, directory / "valid", project, report)
+    if not valid:
+        report.fail(f"no payloads found in {name}/valid")
+    chain = [payload for _path, payload in valid]
+    for path, payload in valid:
+        errors = _set_errors(schemas, root, project, payload, chain, with_chain=False)
+        report.record(
+            [f"{_rel(root, path)}: {item}" for item in errors], f"{_rel(root, path)} validates"
+        )
+    report.record(
+        [f"{name}/valid: {item}" for item in handoff.chain_errors(chain)],
+        f"the payloads of {name}/valid agree",
+    )
+    for path, payload in _set_payloads(root, directory / "invalid", project, report):
+        errors = _set_errors(schemas, root, project, payload, chain, with_chain=True)
+        if errors:
+            report.pass_(
+                f"{_rel(root, path)} is rejected ({len(errors)} error(s), first: {errors[0]})"
+            )
+        else:
+            report.fail(f"{_rel(root, path)} was accepted but must be rejected")
+
+
+def _set_project(
+    schemas: schema_validate.SchemaSet, directory: Path, base: dict, name: str, report: Report
+) -> dict | None:
+    """Lay the values of the set over the project of the examples."""
+    try:
+        values = _load_json(directory / SET_VALUES)
+    except json.JSONDecodeError as exc:
+        report.fail(f"{name}/{SET_VALUES}: invalid JSON: {exc}")
+        return None
+    if not isinstance(values, dict):
+        report.fail(f"{name}/{SET_VALUES} must be an object")
+        return None
+    project = projectfile.overlay(base, values)
+    _ok, errors = schemas.validate_document(PROJECT_SCHEMA, project)
+    for item in errors:
+        report.fail(f"{name}/{SET_VALUES}: {item}")
+    return None if errors else project
+
+
+def _set_payloads(
+    root: Path, directory: Path, project: dict, report: Report
+) -> list[tuple[Path, dict]]:
+    found: list[tuple[Path, dict]] = []
+    for path, payload in _load_json_dir(root, directory, report):
+        if isinstance(payload, dict) and payload.get("gate") in GATE_FILES:
+            expanded = expand_placeholders(payload, project)
+            found.append((path, materialize_payload(expanded, project)))
+        else:
+            report.fail(f"{_rel(root, path)}: missing or unknown gate")
+    return found
+
+
+def _set_errors(
+    schemas: schema_validate.SchemaSet,
+    root: Path,
+    project: dict,
+    payload: dict,
+    chain: list[dict],
+    *,
+    with_chain: bool,
+) -> list[str]:
+    """Return the errors of one payload in the chain of its set."""
+    others = [item for item in chain if not _same_slot(item, payload)]
+    errors = payload_errors(schemas, payload, project, root)
+    errors.extend(_set_packet_errors(payload, others))
+    if with_chain:
+        errors.extend(handoff.chain_errors(others + [payload]))
+    return errors
+
+
+def _same_slot(left: dict, right: dict) -> bool:
+    return left.get("gate") == right.get("gate") and left.get("packet_id") == right.get("packet_id")
+
+
+def _set_packet_errors(payload: dict, others: list[dict]) -> list[str]:
+    """Compare each verdict with the packet file that the set holds for its packet."""
+    same = [item for item in others if item.get("packet_id") == payload.get("packet_id")]
+    if payload.get("gate") == "PACKET":
+        pairs = [(item, payload) for item in same if item.get("gate") != "PACKET"]
+    else:
+        pairs = [(payload, item) for item in same if item.get("gate") == "PACKET"]
+    errors: list[str] = []
+    for verdict, packet in pairs:
+        errors.extend(handoff.packet_errors(verdict, packet))
+    return errors
 
 
 def _check_packets(

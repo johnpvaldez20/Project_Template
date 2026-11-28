@@ -20,6 +20,7 @@ SPDX-License-Identifier: LicenseRef-UNSET
 | `schemas/state-machines.schema.json` | The state-machine catalog. |
 | `examples/valid/` | Payloads that must validate. |
 | `examples/invalid/` | Payloads that must be rejected. |
+| `examples/chain/` | An example set. It holds its own project values and the full chain of one packet. |
 | `examples/architecture.json` | The architecture block that the examples use. |
 | `examples/fixtures/` | The catalog that the examples use. |
 

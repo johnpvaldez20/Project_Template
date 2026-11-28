@@ -75,6 +75,7 @@ It fails when a planned regression test is not in the tree.
 2. The project file matches `project.schema.json` and the rules in `projectfile.py`.
 3. Valid examples and packet files match the schema for their `gate` value.
 4. Invalid examples fail the schema or a project rule. Each one has a row in the examples page.
+   An example set has its own project values. The payloads of its chain agree with each other.
 5. Packet ids match file names and the configured prefix.
 6. Dependencies exist and do not cycle.
 7. Scopes overlap only when one packet depends on the other.

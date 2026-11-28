@@ -29,6 +29,20 @@ def is_template(project: dict) -> bool:
     return all(identity.get(key) == value for key, value in PLACEHOLDER_IDENTITY.items())
 
 
+def overlay(project: dict, values: dict) -> dict:
+    """Return a copy of the project file with the values of an example set.
+
+    A value that is an object replaces only the keys that it names.
+    """
+    merged = dict(project)
+    for key, value in values.items():
+        if isinstance(value, dict) and isinstance(merged.get(key), dict):
+            merged[key] = {**merged[key], **value}
+        else:
+            merged[key] = value
+    return merged
+
+
 def path_is_protected(path: str, project: dict) -> bool:
     """True for a protected path pattern and for the toolchain pin file."""
     pin = project.get("toolchain", {}).get("pin_file")

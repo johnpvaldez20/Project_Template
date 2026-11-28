@@ -362,6 +362,75 @@ class AdoptionTest(repo_fixture.RepoCopyCase):
         self.assert_fails_with("missing docs/governance/examples/architecture.json")
 
 
+class ExampleSetTest(repo_fixture.RepoCopyCase):
+    """A set has its own project values and the full chain of one packet."""
+
+    SET = "docs/governance/examples/chain"
+
+    def test_set_of_this_repository_is_checked(self):
+        report = gatecheck.run(self.root)
+        self.assertTrue(report.is_clean(), str(report))
+        self.assertIn(f"the payloads of {self.SET}/valid agree", report.passed)
+        self.assertIn(f"{self.SET}/valid/gate1-pass.json validates", report.passed)
+
+    def test_valid_payload_of_a_set_is_compared_with_the_other_gates(self):
+        coder = repo_fixture.read_json(self.root, f"{self.SET}/valid/gate2-pass.json")
+        repo_fixture.edit_json(
+            self.root,
+            f"{self.SET}/valid/gate3-merge-approved.json",
+            lambda payload: payload["provenance"]["worker"].update(
+                agent_id=coder["provenance"]["worker"]["agent_id"]
+            ),
+        )
+        self.assert_fails_with("The coder does not QA that packet")
+
+    def test_valid_payload_of_a_set_is_compared_with_the_packet(self):
+        repo_fixture.edit_json(
+            self.root,
+            f"{self.SET}/valid/packet.json",
+            lambda packet: packet["subsystem_scope"]["allowed_files"].append("src/domain/more.md"),
+        )
+        self.assert_fails_with("gate1-pass.json: Gate 1 allowed_files differs from the packet file")
+
+    def test_invalid_payload_of_a_set_must_be_rejected(self):
+        payload = repo_fixture.read_json(self.root, f"{self.SET}/valid/gate2-pass.json")
+        repo_fixture.write_json(self.root, f"{self.SET}/invalid/gate2-with-no-defect.json", payload)
+        self._add_row("gate2-with-no-defect")
+        self.assert_fails_with("gate2-with-no-defect.json was accepted but must be rejected")
+
+    def test_invalid_payload_of_a_set_needs_a_row(self):
+        payload = repo_fixture.read_json(self.root, f"{self.SET}/valid/gate2-pass.json")
+        payload["verdict"] = "MAYBE"
+        repo_fixture.write_json(self.root, f"{self.SET}/invalid/gate2-unknown-verdict.json", payload)
+        self.assert_fails_with("gate2-unknown-verdict.json has no row")
+
+    def test_set_values_must_match_the_project_schema(self):
+        repo_fixture.write_json(self.root, f"{self.SET}/project-values.json", {"policy": {"other": 1}})
+        self.assert_fails_with(f"{self.SET}/project-values.json: $/policy: additional property other")
+
+    def test_set_needs_a_valid_payload(self):
+        for path in (self.root / self.SET / "valid").glob("*.json"):
+            path.unlink()
+        self.assert_fails_with(f"no payloads found in {self.SET}/valid")
+
+    def test_directory_without_project_values_is_not_a_set(self):
+        (self.root / self.SET / "project-values.json").unlink()
+        report = gatecheck.run(self.root)
+        self.assertFalse(any(self.SET in line for line in report.passed), str(report))
+
+    def test_set_values_replace_one_key_and_keep_the_others(self):
+        project = {"policy": {"a": 1, "b": 2}, "ci": {"job_name": "gate"}}
+        merged = projectfile.overlay(project, {"policy": {"b": 3}, "extra": True})
+        self.assertEqual(merged["policy"], {"a": 1, "b": 3})
+        self.assertEqual(merged["ci"], {"job_name": "gate"})
+        self.assertTrue(merged["extra"])
+        self.assertEqual(project["policy"], {"a": 1, "b": 2})
+
+    def _add_row(self, stem: str) -> None:
+        index = self.root / "docs/governance/examples/README.md"
+        index.write_text(index.read_text(encoding="utf-8") + f"- `{stem}`\n", encoding="utf-8")
+
+
 class ProjectFileTest(repo_fixture.RepoCopyCase):
     CONFIG = ".governance/project.json"
 

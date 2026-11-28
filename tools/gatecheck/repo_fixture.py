@@ -87,7 +87,7 @@ def copy_repo(destination: Path) -> Path:
 def _page_files(destination: Path) -> dict[str, str]:
     """Short pages that the gate needs. The gate does not read their text."""
     header = markdown_header()
-    invalid = sorted((destination / "docs/governance/examples/invalid").glob("*.json"))
+    invalid = sorted((destination / "docs/governance/examples").rglob("invalid/*.json"))
     index = "".join(f"- `{path.stem}`\n" for path in invalid)
     pages = {
         "README.md": header + "# Template repository\n",
