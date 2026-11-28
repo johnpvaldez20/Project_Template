@@ -53,6 +53,11 @@
       "type": "string",
       "enum": ["ANTHROPIC", "OPENAI", "GOOGLE", "XAI", "CURSOR", "OLLAMA", "HUMAN", "OTHER"]
     },
+    "model_family": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)?$",
+      "description": "The family of a model, in lower case. Two models of one family have the same training. Two settings of one model are one family. The agent declares the family. The checker cannot prove it. Use the name of the maker alone when the rule must compare makers."
+    },
     "agent": {
       "type": "object",
       "required": ["agent_id", "role", "runtime", "host", "model"],
@@ -82,6 +87,7 @@
           "properties": {
             "provider": { "$ref": "#/$defs/model_provider" },
             "name": { "type": "string", "minLength": 1 },
+            "family": { "$ref": "#/$defs/model_family" },
             "settings": {
               "type": "object",
               "additionalProperties": true,

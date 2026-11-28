@@ -127,6 +127,22 @@ A gatekeeper packet and an architecture packet are exempt. One agent plans and c
 On a gatekeeper packet, the gatekeeper is the worker. The owner signs those verdicts.
 On an architecture packet, the owner is the worker. The gatekeeper signs those verdicts.
 
+An agent can declare `model.family`. Models of one family have the same training.
+Two settings of one model are one family.
+When `policy.model_independence` is true, no model family judges its own work.
+Each agent of a verdict then declares its family. A human declares none.
+
+1. The author of a Gate 1 verdict does not have the family of the planner.
+2. The author of a Gate 1 verdict does not have the family of the test author.
+3. The author of a Gate 2 verdict does not have the family of the coder.
+4. The author of a Gate 3 verdict does not have the family of the coder.
+5. The test author does not have the family of the coder.
+6. When Gate 1 did not judge the tests, the author of a Gate 3 verdict does not have the family of the QA worker.
+
+The checker applies rule 4 and rule 5 when it gets the payloads of the packet together.
+A gatekeeper packet and an architecture packet are exempt from rule 5.
+The agent declares the family. The checker compares the text. It cannot prove which model ran.
+
 A payload states who wrote it.
 The host records which account posted it.
 The gatekeeper account posts each verdict.

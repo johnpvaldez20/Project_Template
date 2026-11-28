@@ -82,6 +82,7 @@ The `--evidence` option reads the two reports. Add it as a check when the projec
 | `policy.max_cyclomatic_complexity` | Gate 2 PASS fails above this number. |
 | `policy.coverage_floor_percent` | Gate 3 approval fails below this number unless a waiver is granted. The `--evidence` check uses the same number. |
 | `policy.forbidden_constructs` | Text that the project forbids. Each entry has `id`, `pattern`, `paths`, and `reason`. `extensions` is optional. The checker fails on each line that matches. |
+| `policy.model_independence` | Optional. `true` applies the rule that no model family judges its own work. Each agent of a verdict that is not a human then declares `model.family`. The rules are in `GOVERNANCE_LINUS.md` section 3. |
 | `policy.locked_tests` | Optional. `true` requires `test_paths` on each READY packet and on each Gate 1 PASS. It also requires the tests hash on each Gate 3 approval. The workflow must then run the `scope` step before the test step. |
 | `gatekeeper.persona_id` | Id of the gatekeeper persona in the contract. |
 | `gatekeeper.agent_id_pattern` | Regular expression for the `agent_id` of a GATEKEEPER. |

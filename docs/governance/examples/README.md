@@ -101,14 +101,21 @@ Thus a set can show a rule that needs two payloads.
 
 The set `chain` is the full chain of one packet.
 The packet locks its tests. Its project values set `policy.locked_tests` true.
+Each agent declares a model family. The project values set `policy.model_independence` true.
+One family signs the gates. One family writes the plan and the tests. One family writes the code.
 
 | Invalid file | The defect |
 |---|---|
 | `gate1-pass-scope-differs-from-the-packet` | The Gate 1 PASS lists a file that the packet file does not list |
 | `gate1-pass-without-the-tests-block` | PASS that names `test_paths` and has no `tests` block |
+| `gate1-judge-has-the-family-of-the-planner` | The author of the Gate 1 verdict has the model family of the planner |
+| `gate1-test-author-has-the-family-of-the-coder` | The test author has the model family of the coder |
 | `gate1-judge-is-the-test-author` | The author of the Gate 1 verdict wrote the tests |
 | `gate2-coder-is-the-planner` | The coder of Gate 2 is the planner of Gate 1, and Gate 1 did not permit it |
+| `gate2-coder-without-a-model-family` | The coder declares no model family while `policy.model_independence` is true |
+| `gate2-judge-has-the-family-of-the-coder` | The author of the Gate 2 verdict has the model family of the coder |
 | `gate2-coder-is-the-test-author` | The coder of Gate 2 wrote the locked tests |
+| `gate3-judge-has-the-family-of-the-coder` | The author of the Gate 3 verdict has the model family of the coder |
 | `gate3-green-run-has-another-tests-hash` | The tests hash of the green run is not the hash of the red run |
 | `gate3-tests-hash-differs-from-gate1` | Gate 3 approves a tests hash that Gate 1 did not record |
 | `gate3-approval-without-the-tests-hash` | Approval of a packet with locked tests and no tests hash |

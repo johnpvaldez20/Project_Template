@@ -83,7 +83,8 @@
     "max_cyclomatic_complexity": 10,
     "coverage_floor_percent": 85,
     "forbidden_constructs": [],
-    "locked_tests": false
+    "locked_tests": false,
+    "model_independence": false
   },
   "gatekeeper": {
     "persona_id": "overseer-linus-v1",

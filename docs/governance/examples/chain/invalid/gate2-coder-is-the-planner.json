@@ -15,7 +15,8 @@
       },
       "model": {
         "provider": "OTHER",
-        "name": "model-a"
+        "name": "model-a",
+        "family": "vendor-a/model-a"
       },
       "tool": {
         "name": "CURSOR_CLOUD_AGENT"
@@ -32,7 +33,8 @@
       },
       "model": {
         "provider": "OTHER",
-        "name": "model-c"
+        "name": "model-c",
+        "family": "vendor-c/model-c"
       },
       "tool": {
         "name": "OTHER"

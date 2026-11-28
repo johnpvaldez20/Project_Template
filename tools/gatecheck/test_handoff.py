@@ -422,6 +422,70 @@ class LockedChainTest(HandoffCase):
         self.assertTrue(report.is_clean(), str(report))
 
 
+def model(letter: str) -> dict:
+    return {"provider": "OTHER", "name": f"model-{letter}", "family": f"vendor-{letter}/model-{letter}"}
+
+
+class IndependentChainTest(LockedChainTest):
+    """policy.model_independence is true. The gatekeeper of the examples is a human."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        repo_fixture.edit_json(
+            self.root,
+            ".governance/project.json",
+            lambda project: project["policy"].update(model_independence=True),
+        )
+
+    def gate1(self) -> dict:
+        payload = super().gate1()
+        payload["provenance"]["worker"]["model"] = model("b")
+        payload["tests"]["author"]["model"] = model("b")
+        return payload
+
+    def gate2(self) -> dict:
+        payload = super().gate2()
+        payload["provenance"]["worker"]["model"] = model("c")
+        return payload
+
+    def gate3(self) -> dict:
+        payload = super().gate3()
+        payload["provenance"]["worker"]["model"] = model("b")
+        return payload
+
+    def test_chain_with_a_family_for_each_job_agrees(self):
+        report = self.check(self.gate1(), self.gate2(), self.gate3())
+        self.assertTrue(report.is_clean(), str(report))
+
+    def test_gate3_judge_must_not_have_the_family_of_the_coder(self):
+        gate3 = self.gate3()
+        gate3["provenance"]["author"]["model"] = model("c")
+        self.assert_payload_fails(
+            "the Gate 3 author has the model family of the coder (vendor-c/model-c)",
+            self.gate2(),
+            gate3,
+        )
+
+    def test_test_author_must_not_have_the_family_of_the_coder(self):
+        gate1 = self.gate1()
+        gate1["tests"]["author"]["model"] = model("c")
+        self.assert_payload_fails(
+            "the test author has the model family of the coder (vendor-c/model-c)",
+            gate1,
+            self.gate2(),
+        )
+
+    def test_gatekeeper_packet_has_one_family_for_the_tests_and_the_code(self):
+        gate1, gate2 = self.gate1(), self.gate2()
+        for payload in (gate1, gate2):
+            payload["provenance"]["worker"] = copy.deepcopy(payload["provenance"]["author"])
+            payload["provenance"]["worker"]["model"] = model("a")
+            payload["provenance"]["author"] = copy.deepcopy(OWNER)
+        gate1["tests"]["author"] = copy.deepcopy(gate1["provenance"]["worker"])
+        report = self.check(gate1, gate2)
+        self.assertTrue(report.is_clean(), str(report))
+
+
 class UnlockedChainTest(HandoffCase):
     def test_hash_needs_test_paths_in_the_packet(self):
         gate3 = self.gate3()

@@ -32,6 +32,7 @@ def extra_errors(payload: dict, project: dict, root: Path | None = None) -> list
     errors.extend(_scope_errors(payload, project))
     errors.extend(_definition_path_errors(payload))
     errors.extend(_locked_plan_errors(payload, project))
+    errors.extend(_family_errors(payload, project))
     if payload.get("gate") == "G2_CODING":
         errors.extend(_gate2_errors(payload, project))
     if payload.get("gate") == "G3_QA_MERGE":
@@ -81,6 +82,18 @@ def path_covers(entry: str, path: str) -> bool:
 def policy_is_on(project: dict, name: str) -> bool:
     """True when the project file sets an optional policy to true."""
     return project["policy"].get(name) is True
+
+
+def is_human(agent: dict) -> bool:
+    return _dict(agent.get("model")).get("provider") == "HUMAN"
+
+
+def model_family(agent: dict) -> str | None:
+    """Return the model family that an agent declares. A human has no family."""
+    family = _dict(agent.get("model")).get("family")
+    if is_human(agent) or not isinstance(family, str):
+        return None
+    return family
 
 
 def regression_test_names(payload: dict) -> set[str]:
@@ -222,6 +235,45 @@ def _separation_errors(agents: dict[str, dict]) -> list[str]:
     if agents.get("merged_by", {}).get("agent_id") == worker_id:
         errors.append("merged_by is the worker; a worker does not merge")
     return errors
+
+
+def _family_errors(payload: dict, project: dict) -> list[str]:
+    """No model family judges its own work. The project file turns the rule on."""
+    if payload.get("gate") not in VERDICT_GATES:
+        return []
+    if not policy_is_on(project, "model_independence"):
+        return []
+    agents = _named_agents(payload)
+    errors = [
+        f"policy.model_independence needs model.family on {label}"
+        for label in ("author", "worker", "tests.author")
+        if label in agents and not is_human(agents[label]) and model_family(agents[label]) is None
+    ]
+    judge = model_family(agents.get("author", {}))
+    for label in _judged_agents(payload):
+        if judge is not None and judge == model_family(agents.get(label, {})):
+            errors.append(
+                f"author and {label} have the model family {judge}. "
+                "A model family does not judge its own work."
+            )
+    return errors
+
+
+def _judged_agents(payload: dict) -> tuple[str, ...]:
+    """Return the agents whose work the author of this verdict judges.
+
+    Gate 1 judges the plan and the locked tests. Gate 2 judges the code.
+    Gate 3 judges the tests of the QA worker only when Gate 1 did not judge them.
+    The checker compares the Gate 3 author with the coder when it gets the two payloads.
+    """
+    gate = payload.get("gate")
+    if gate == "G1_PLANNING":
+        return ("worker", "tests.author")
+    if gate == "G2_CODING":
+        return ("worker",)
+    regression = _dict(_dict(payload.get("test_integrity_audit")).get("regression_test"))
+    locked = _dict(regression.get("green_run")).get("tests_hash") is not None
+    return () if locked else ("worker",)
 
 
 def _agent_errors(agent: dict, project: dict, label: str) -> list[str]:

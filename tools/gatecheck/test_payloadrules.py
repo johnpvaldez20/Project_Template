@@ -429,5 +429,90 @@ class LockedEvidenceTest(LockedTestsCase):
         self.assertEqual(self.errors(payload, values=LOCKED), [])
 
 
+INDEPENDENT = {"policy": {"model_independence": True}}
+
+
+def model(letter: str) -> dict:
+    return {"provider": "OTHER", "name": f"model-{letter}", "family": f"vendor-{letter}/model-{letter}"}
+
+
+class IndependenceTest(LockedTestsCase):
+    """No model family judges its own work. The project file turns the rule on."""
+
+    def judged_by_models(self, payload: dict, author: str, worker: str) -> dict:
+        payload["provenance"]["author"]["model"] = model(author)
+        payload["provenance"]["worker"]["model"] = model(worker)
+        return payload
+
+    def test_rule_is_off_when_the_project_file_does_not_set_it(self):
+        payload = self.judged_by_models(self.example("gate2-pass"), "a", "a")
+        self.assertEqual(self.errors(payload), [])
+
+    def test_judge_must_not_have_the_family_of_the_coder(self):
+        payload = self.judged_by_models(self.example("gate2-pass"), "a", "a")
+        self.assert_rejected(
+            payload,
+            "author and worker have the model family vendor-a/model-a. "
+            "A model family does not judge its own work.",
+            values=INDEPENDENT,
+        )
+
+    def test_two_families_pass(self):
+        payload = self.judged_by_models(self.example("gate2-pass"), "a", "b")
+        self.assertEqual(self.errors(payload, values=INDEPENDENT), [])
+
+    def test_human_judge_has_no_family(self):
+        payload = self.example("gate2-pass")
+        self.assertEqual(payload["provenance"]["author"]["model"]["provider"], "HUMAN")
+        payload["provenance"]["worker"]["model"] = model("a")
+        self.assertEqual(self.errors(payload, values=INDEPENDENT), [])
+
+    def test_worker_must_declare_its_family(self):
+        payload = self.example("gate2-pass")
+        self.assertNotIn("family", payload["provenance"]["worker"]["model"])
+        self.assert_rejected(
+            payload, "policy.model_independence needs model.family on worker", values=INDEPENDENT
+        )
+
+    def test_judge_that_is_a_model_must_declare_its_family(self):
+        payload = self.judged_by_models(self.example("gate2-pass"), "a", "b")
+        del payload["provenance"]["author"]["model"]["family"]
+        self.assert_rejected(
+            payload, "policy.model_independence needs model.family on author", values=INDEPENDENT
+        )
+
+    def test_gate1_judge_must_not_have_the_family_of_the_planner(self):
+        payload = self.judged_by_models(self.example("gate1-pass"), "a", "a")
+        self.assert_rejected(payload, "author and worker have the model family", values=INDEPENDENT)
+
+    def test_gate1_judge_must_not_have_the_family_of_the_test_author(self):
+        payload = self.judged_by_models(self.locked_gate1(), "a", "b")
+        payload["tests"]["author"]["model"] = model("a")
+        self.assert_rejected(
+            payload, "author and tests.author have the model family", values=INDEPENDENT
+        )
+        payload["tests"]["author"]["model"] = model("b")
+        self.assertEqual(self.errors(payload, values=INDEPENDENT), [])
+
+    def test_test_author_must_declare_its_family(self):
+        payload = self.judged_by_models(self.locked_gate1(), "a", "b")
+        self.assert_rejected(
+            payload, "policy.model_independence needs model.family on tests.author", values=INDEPENDENT
+        )
+
+    def test_gate3_judge_of_tests_that_gate1_did_not_judge(self):
+        payload = self.judged_by_models(self.example("gate3-merge-approved"), "a", "a")
+        self.assert_rejected(payload, "author and worker have the model family", values=INDEPENDENT)
+
+    def test_gate3_judge_can_have_the_family_of_the_author_of_locked_tests(self):
+        payload = self.judged_by_models(self.locked_gate3(), "a", "a")
+        self.assertEqual(self.errors(payload, values=INDEPENDENT), [])
+
+    def test_family_is_lower_case(self):
+        payload = self.judged_by_models(self.example("gate2-pass"), "a", "b")
+        payload["provenance"]["worker"]["model"]["family"] = "Vendor-B/Model-B"
+        self.assert_rejected(payload, "$/provenance/worker/model/family: does not match pattern")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -198,6 +198,10 @@
           "items": { "$ref": "#/$defs/forbidden_construct" },
           "description": "Text that the project forbids. The gate checker reads each file under the paths and fails on a match."
         },
+        "model_independence": {
+          "type": "boolean",
+          "description": "Optional. true applies the rule that no model family judges its own work. Each agent of a verdict that is not a human then declares model.family."
+        },
         "locked_tests": {
           "type": "boolean",
           "description": "Optional. true requires test_paths on each READY packet and on each Gate 1 PASS. It also requires the tests hash on each Gate 3 approval."

@@ -145,7 +145,7 @@ def _gate3_packet_errors(payload: dict, packet: dict) -> list[str]:
     return errors
 
 
-def chain_errors(payloads: list[dict]) -> list[str]:
+def chain_errors(payloads: list[dict], project: dict) -> list[str]:
     """Compare the verdicts of each packet that has more than one payload."""
     by_packet: dict[str, dict[str, dict]] = {}
     errors: list[str] = []
@@ -159,12 +159,12 @@ def chain_errors(payloads: list[dict]) -> list[str]:
             errors.append(f"{packet_id}: two {gate} payloads. Give one payload for each gate.")
         gates[gate] = payload
     for packet_id in sorted(by_packet):
-        for message in _packet_chain_errors(by_packet[packet_id]):
+        for message in _packet_chain_errors(by_packet[packet_id], project):
             errors.append(f"{packet_id}: {message}")
     return errors
 
 
-def _packet_chain_errors(gates: dict[str, dict]) -> list[str]:
+def _packet_chain_errors(gates: dict[str, dict], project: dict) -> list[str]:
     gate1 = gates.get("G1_PLANNING")
     gate2 = gates.get("G2_CODING")
     gate3 = gates.get("G3_QA_MERGE")
@@ -175,6 +175,29 @@ def _packet_chain_errors(gates: dict[str, dict]) -> list[str]:
         errors.extend(_gate2_gate3_errors(gate2, gate3))
     if gate1 is not None and gate3 is not None:
         errors.extend(_gate1_gate3_errors(gate1, gate3))
+    if gate2 is not None and payloadrules.policy_is_on(project, "model_independence"):
+        errors.extend(_coder_family_errors(gate1, gate2, gate3))
+    return errors
+
+
+def _coder_family_errors(gate1: dict | None, gate2: dict, gate3: dict | None) -> list[str]:
+    """The coder does not have the model family of the Gate 3 author or of the test author."""
+    coder = payloadrules.model_family(_worker(gate2))
+    if coder is None:
+        return []
+    errors: list[str] = []
+    if gate3 is not None and payloadrules.model_family(_author(gate3)) == coder:
+        errors.append(
+            f"the Gate 3 author has the model family of the coder ({coder}). "
+            "A model family does not judge its own work."
+        )
+    if gate1 is not None and not _one_agent_packet(gate1):
+        test_author = _dict(_dict(gate1.get("tests")).get("author"))
+        if payloadrules.model_family(test_author) == coder:
+            errors.append(
+                f"the test author has the model family of the coder ({coder}). "
+                "The locked tests judge the code."
+            )
     return errors
 
 
@@ -270,6 +293,10 @@ def _tests_hash(gate3: dict) -> str | None:
     """Return the tests hash of the green run."""
     value = _regression(gate3, "green_run").get("tests_hash")
     return value if isinstance(value, str) else None
+
+
+def _author(payload: dict) -> dict:
+    return _dict(_dict(payload.get("provenance")).get("author"))
 
 
 def _worker(payload: dict) -> dict:

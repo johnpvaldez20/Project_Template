@@ -19,7 +19,7 @@ PLACEHOLDER_IDENTITY = {
     "owner_login": "replace-me",
 }
 UNSET_LANGUAGE = "undecided"
-OPTIONAL_VALUES = {"policy": ("locked_tests",)}
+OPTIONAL_VALUES = {"policy": ("locked_tests", "model_independence")}
 
 _LAYER_NAME = re.compile(r"^[a-z][a-z0-9-]*$")
 

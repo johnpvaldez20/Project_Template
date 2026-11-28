@@ -303,7 +303,7 @@ def check_payload_files(
             )
             checked.append(payload)
     if len(checked) > 1:
-        report.record(handoff.chain_errors(checked), "the payloads of each packet agree")
+        report.record(handoff.chain_errors(checked, project), "the payloads of each packet agree")
     return report
 
 
@@ -692,7 +692,7 @@ def _check_example_set(
             [f"{_rel(root, path)}: {item}" for item in errors], f"{_rel(root, path)} validates"
         )
     report.record(
-        [f"{name}/valid: {item}" for item in handoff.chain_errors(chain)],
+        [f"{name}/valid: {item}" for item in handoff.chain_errors(chain, project)],
         f"the payloads of {name}/valid agree",
     )
     for path, payload in _set_payloads(root, directory / "invalid", project, report):
@@ -751,7 +751,7 @@ def _set_errors(
     errors = payload_errors(schemas, payload, project, root)
     errors.extend(_set_packet_errors(payload, others))
     if with_chain:
-        errors.extend(handoff.chain_errors(others + [payload]))
+        errors.extend(handoff.chain_errors(others + [payload], project))
     return errors
 
 

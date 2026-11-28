@@ -114,6 +114,21 @@ Gate 3 approves only when the hash of the green run equals the hash of the red r
 The test author is not the coder. The test author is not the author of the Gate 1 verdict.
 The example set `docs/governance/examples/chain/` shows each payload.
 
+## Set the model rule
+
+An agent can declare `model.family` in its provenance, for example `vendor-a/model-a`.
+Write the family in lower case. Use one name for each setting of one model.
+
+1. Decide which model family does each job: plan, tests, code, and each gate.
+2. Make sure that no family judges its own work. The rules are in `GOVERNANCE_LINUS.md` section 3.
+3. Set `policy.model_independence` true.
+
+For a packet with locked tests, two families are sufficient.
+One family does Gate 1 and the code.
+The other family then writes the plan and the tests, and does Gate 2 and Gate 3.
+A human gatekeeper satisfies the rule for the gates that the human signs.
+The checker compares the declared text. It cannot prove which model ran.
+
 ## Set the forbidden constructs
 
 `policy.forbidden_constructs` is empty in the template.

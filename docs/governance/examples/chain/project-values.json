@@ -1,5 +1,6 @@
 {
   "policy": {
-    "locked_tests": true
+    "locked_tests": true,
+    "model_independence": true
   }
 }

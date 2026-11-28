@@ -98,6 +98,7 @@ It then fails when no file is under those paths.
 22. A packet with `test_paths` has locked tests. Each test path is in `allowed_files`.
 23. A Gate 3 approval has the tests hash of the red run, and the hash that Gate 1 recorded.
 24. The test author is not the coder. The test author is not the author of the Gate 1 verdict.
+25. With `policy.model_independence`, no model family judges its own work.
 
 ## Modules
 
@@ -134,6 +135,9 @@ The `python` parser finds each static import and each dynamic import with a lite
 It does not find an import with a computed name.
 The `regex` parser finds only the imports that its patterns describe.
 The reviewer checks the rest. The list is in `GOVERNANCE_LINUS.md` section 16.
+
+The checker reads a payload. It cannot prove which model wrote the work.
+It compares the model family that each agent declares.
 
 The checker reads a payload. It cannot see which host account posted the payload.
 The gatekeeper checks the account. The host rules are in `docs/governance/OWNER_SETUP.md`.
