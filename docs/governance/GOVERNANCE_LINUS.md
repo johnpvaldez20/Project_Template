@@ -256,6 +256,13 @@ A plan passes only when all of these are true.
     The test author is not the author of the verdict.
     A REJECT can come before the tests exist.
     When `policy.locked_tests` is true, each READY packet and each PASS names `test_paths`.
+11. `policy.packet_limits` can limit the size of a packet.
+    `max_files` is the most entries in `allowed_files`.
+    The `scope` check also counts the modified files and the changed lines of the branch.
+    The count does not include the files under `test_paths`.
+    A packet above a limit is two packets.
+    The gatekeeper can grant `size_waiver` with a reason of at least 30 characters.
+    The packet file and the PASS state the same waiver.
 
 The verdict of Gate 1 is `PASS` or `REJECT`.
 The gatekeeper judges the plan. The gatekeeper does not write the plan.
@@ -487,6 +494,9 @@ It then fails when a planned regression test is not in a file under those paths.
 The `scope` step runs before each test step. A step that fails stops the job.
 The tests fail in the red run, and that run must print the hash.
 When `policy.locked_tests` is true, the checker fails on the other order.
+The `scope` check prints `lines_changed` for a packet branch.
+It fails with `PACKET_TOO_LARGE` when the branch is above a limit of `policy.packet_limits`.
+It reads `size_waiver` from the packet file of the base commit.
 A branch with another name is not a packet branch.
 It gets no gate verdict. Only the owner merges it.
 

@@ -204,6 +204,22 @@
           "items": { "$ref": "#/$defs/forbidden_construct" },
           "description": "Text that the project forbids. The gate checker reads each file under the paths and fails on a match."
         },
+        "packet_limits": {
+          "type": "object",
+          "required": ["max_files", "max_changed_lines"],
+          "additionalProperties": false,
+          "description": "Optional. Size limits for one packet. null is no limit. A packet with a granted size_waiver is exempt.",
+          "properties": {
+            "max_files": {
+              "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }],
+              "description": "The most entries in allowed_files of a final plan. Also the most files that a packet branch modifies outside test_paths."
+            },
+            "max_changed_lines": {
+              "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }],
+              "description": "The most lines that a packet branch adds and removes outside test_paths."
+            }
+          }
+        },
         "model_independence": {
           "type": "boolean",
           "description": "Optional. true applies the rule that no model family judges its own work. Each agent of a verdict that is not a human then declares model.family."

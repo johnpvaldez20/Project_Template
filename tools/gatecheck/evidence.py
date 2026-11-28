@@ -88,7 +88,7 @@ def _measure(
     for path in changed:
         found.fact(f"modified {path}" + (" (protected)" if path in protected else ""))
     found.fact(f"touches_protected_paths {'true' if protected else 'false'}")
-    _check_branch(found, root, project, branch, merge_base, changed, protected)
+    _check_branch(found, root, project, branch, (merge_base, head), changed, protected)
 
 
 def _default_base(env: Mapping[str, str]) -> str:
@@ -123,10 +123,12 @@ def _check_branch(
     root: Path,
     project: dict,
     branch: str,
-    merge_base: str,
+    commits: tuple[str, str],
     changed: list[str],
     protected: list[str],
 ) -> None:
+    """Apply the packet rules to the diff from the merge base to the head."""
+    merge_base = commits[0]
     packet_id = _packet_id(branch, project)
     if packet_id is None and branch.startswith("pkt/"):
         found.error(
@@ -146,6 +148,7 @@ def _check_branch(
     _check_scope(found, project, packet_id, packet, changed, protected)
     locked = _locked_files(found, root, packet_id, packet)
     _check_planned_tests(found, root, packet_id, packet, locked)
+    _check_size(found, root, project, packet_id, packet, commits)
 
 
 def _packet_id(branch: str, project: dict) -> str | None:
@@ -205,6 +208,53 @@ def _check_scope(
             )
     if not outside:
         found.fact(f"each modified file is in the allowed_files of {packet_id}")
+
+
+def _check_size(
+    found: Findings,
+    root: Path,
+    project: dict,
+    packet_id: str,
+    packet: dict,
+    commits: tuple[str, str],
+) -> None:
+    """Measure the files and the changed lines outside test_paths. Apply the limits.
+
+    Gate 1 judged the locked tests. They are not in the count.
+    """
+    locked = payloadrules.locked_paths(packet)
+    sizes = [
+        lines
+        for path, lines in _changed_lines(root, *commits)
+        if not any(payloadrules.path_covers(entry, path) for entry in locked)
+    ]
+    found.fact(f"lines_changed {sum(sizes)}")
+    if payloadrules.size_is_waived(packet):
+        found.fact(f"size_waiver is granted for {packet_id}. The size limits do not apply.")
+        return
+    measured = (
+        ("max_files", len(sizes), "files are modified"),
+        ("max_changed_lines", sum(sizes), "lines are changed"),
+    )
+    for name, value, text in measured:
+        limit = payloadrules.packet_limit(project, name)
+        if limit is not None and value > limit:
+            found.error(
+                f"PACKET_TOO_LARGE: {value} {text} outside test_paths. The limit is {limit}. "
+                "Split the packet, or let the gatekeeper record size_waiver in the packet file."
+            )
+
+
+def _changed_lines(root: Path, merge_base: str, head: str) -> list[tuple[str, int]]:
+    """Return each changed file with its count of added and removed lines."""
+    text = _git(root, "diff", "--numstat", "--no-renames", "-z", merge_base, head, strip=False)
+    rows: list[tuple[str, int]] = []
+    for row in text.split("\0"):
+        fields = row.split("\t", 2)
+        if len(fields) == 3:
+            counts = [int(item) if item.isdigit() else 0 for item in fields[:2]]
+            rows.append((fields[2], sum(counts)))
+    return rows
 
 
 def _architecture_paths(changed: list[str], project: dict) -> list[str]:

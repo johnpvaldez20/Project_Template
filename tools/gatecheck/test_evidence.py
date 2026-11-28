@@ -327,6 +327,101 @@ class LockedTestsTest(GitRepoCase):
         )
 
 
+class SizeLimitTest(GitRepoCase):
+    """The project file limits the files and the changed lines of one packet."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.set_limits(max_files=1, max_changed_lines=10)
+
+    def set_limits(self, **values) -> None:
+        repo_fixture.edit_json(
+            self.root,
+            ".governance/project.json",
+            lambda project: project["policy"].update(packet_limits=values),
+        )
+        self.commit("set the packet limits")
+
+    def branch(self) -> None:
+        self.git("checkout", "-q", "-b", BRANCH)
+
+    def test_small_packet_passes_and_gives_the_line_count(self):
+        self.branch()
+        self.write("src/domain/item.md")
+        self.commit("add the item record")
+        report = self.check()
+        self.assertTrue(report.is_clean(), str(report))
+        self.assertIn(f"lines_changed {len((HEADER + TESTS).splitlines())}", report.facts)
+
+    def test_too_many_changed_lines_fail(self):
+        self.branch()
+        self.write("src/domain/item.md", TESTS + "line\n" * 20)
+        self.commit("add a large item record")
+        self.assert_pr_fails("PACKET_TOO_LARGE: 28 lines are changed outside test_paths. The limit is 10.")
+
+    def test_deleted_lines_are_changed_lines(self):
+        self.write("src/domain/item.md", TESTS + "line\n" * 20)
+        self.commit("a large file on main")
+        self.branch()
+        self.write("src/domain/item.md")
+        self.commit("remove twenty lines")
+        self.assert_pr_fails("PACKET_TOO_LARGE: 20 lines are changed")
+
+    def test_too_many_files_fail(self):
+        self.edit_packet(
+            lambda packet: packet["subsystem_scope"]["allowed_files"].append("src/domain/more.md")
+        )
+        self.commit("widen the plan on main")
+        self.branch()
+        self.write("src/domain/item.md")
+        self.write("src/domain/more.md", "more\n")
+        self.commit("change two files")
+        self.assert_pr_fails("PACKET_TOO_LARGE: 2 files are modified outside test_paths. The limit is 1.")
+
+    def test_locked_tests_are_not_in_the_count(self):
+        def lock(packet):
+            packet["subsystem_scope"]["allowed_files"].append("src/domain/tests/")
+            packet["verification_plan"]["test_paths"] = ["src/domain/tests/"]
+
+        self.edit_packet(lock)
+        self.commit("lock the tests on main")
+        self.branch()
+        self.write("src/domain/tests/item_test.md", TESTS + "line\n" * 30)
+        self.write("src/domain/item.md", "record Item\n")
+        self.commit("add long tests and a short record")
+        report = self.check()
+        self.assertTrue(report.is_clean(), str(report))
+        self.assertIn("lines_changed 6", report.facts)
+
+    def test_waiver_in_the_packet_of_the_base_commit_lifts_the_limits(self):
+        waiver = {"granted": True, "reason": "The record is one table and cannot merge in parts."}
+        self.edit_packet(lambda packet: packet.update(size_waiver=waiver))
+        self.commit("grant the waiver on main")
+        self.branch()
+        self.write("src/domain/item.md", TESTS + "line\n" * 20)
+        self.commit("add a large item record")
+        report = self.check()
+        self.assertTrue(report.is_clean(), str(report))
+        self.assertIn("size_waiver is granted for PKT-0001. The size limits do not apply.", report.facts)
+
+    def test_branch_cannot_grant_its_own_waiver(self):
+        self.branch()
+        waiver = {"granted": True, "reason": "The coder wants a larger packet for this change."}
+        self.edit_packet(lambda packet: packet.update(size_waiver=waiver))
+        self.write("src/domain/item.md", TESTS + "line\n" * 20)
+        self.commit("grant a waiver on the branch")
+        self.assert_pr_fails("PACKET_TOO_LARGE")
+
+    def test_project_without_limits_gives_the_line_count_only(self):
+        self.set_limits(max_files=None, max_changed_lines=None)
+        self.branch()
+        self.write("src/domain/item.md", TESTS + "line\n" * 20)
+        self.commit("add a large item record")
+        report = self.check()
+        self.assertTrue(report.is_clean(), str(report))
+        self.assertIn("lines_changed 28", report.facts)
+
+
 class UnlockedTestsTest(GitRepoCase):
     def test_packet_without_test_paths_gets_a_notice(self):
         self.git("checkout", "-q", "-b", BRANCH)

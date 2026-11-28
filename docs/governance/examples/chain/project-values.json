@@ -6,6 +6,10 @@
   },
   "policy": {
     "locked_tests": true,
-    "model_independence": true
+    "model_independence": true,
+    "packet_limits": {
+      "max_files": 4,
+      "max_changed_lines": 400
+    }
   }
 }

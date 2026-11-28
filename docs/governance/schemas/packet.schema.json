@@ -170,6 +170,16 @@
       "items": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" }
     },
     "architecture_change": { "type": "boolean" },
+    "size_waiver": {
+      "type": "object",
+      "required": ["granted", "reason"],
+      "additionalProperties": false,
+      "description": "The gatekeeper lets this packet be larger than policy.packet_limits. The packet file and the Gate 1 PASS state the same waiver.",
+      "properties": {
+        "granted": { "type": "boolean" },
+        "reason": { "type": "string", "minLength": 30 }
+      }
+    },
     "deferred_items": {
       "type": "array",
       "uniqueItems": true,

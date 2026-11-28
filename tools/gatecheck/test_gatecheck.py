@@ -574,6 +574,18 @@ class ProjectFileTest(repo_fixture.RepoCopyCase):
         self._edit(lambda project: project["policy"].update(coverage_floor_percent="85"))
         self.assert_fails_with("policy/coverage_floor_percent: expected type number")
 
+    def test_packet_limit_is_a_positive_number_or_null(self):
+        self._edit(
+            lambda project: project["policy"].update(
+                packet_limits={"max_files": 0, "max_changed_lines": None}
+            )
+        )
+        self.assert_fails_with("policy/packet_limits/max_files: anyOf failed")
+
+    def test_packet_limits_name_the_two_limits(self):
+        self._edit(lambda project: project["policy"].update(packet_limits={"max_files": 3}))
+        self.assert_fails_with("policy/packet_limits: missing required property max_changed_lines")
+
     def test_local_engine_name_is_upper_case(self):
         self._edit(lambda project: project["hosts"].update(local_engines=["llama"]))
         self.assert_fails_with("hosts/local_engines/0: does not match pattern")

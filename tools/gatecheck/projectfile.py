@@ -22,7 +22,7 @@ PLACEHOLDER_IDENTITY = {
 UNSET_LANGUAGE = "undecided"
 OPTIONAL_VALUES = {
     "hosts": ("local_engines",),
-    "policy": ("locked_tests", "model_independence"),
+    "policy": ("locked_tests", "model_independence", "packet_limits"),
 }
 
 _LAYER_NAME = re.compile(r"^[a-z][a-z0-9-]*$")

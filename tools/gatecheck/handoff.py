@@ -98,6 +98,10 @@ def _gate1_packet_errors(payload: dict, packet: dict) -> list[str]:
             set(payloadrules.locked_paths(payload)),
             set(payloadrules.locked_paths(packet)),
         ),
+        "size_waiver": (
+            payloadrules.size_is_waived(payload),
+            payloadrules.size_is_waived(packet),
+        ),
         "layer": (payload.get("layer"), packet.get("layer")),
         "architecture_change": (
             payload.get("architecture_change") is True,

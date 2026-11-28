@@ -190,6 +190,18 @@ class PacketComparisonTest(HandoffCase):
         repo_fixture.edit_json(self.root, "docs/design/packets/PKT-0001.json", block)
         self.assert_payload_fails("Gate 1 PASS on a packet file that is not READY", self.gate1())
 
+    def test_gate1_must_state_the_size_waiver_of_the_packet(self):
+        waiver = {"granted": True, "reason": "The files are one record and cannot merge alone."}
+        repo_fixture.edit_json(
+            self.root,
+            "docs/design/packets/PKT-0001.json",
+            lambda packet: packet.update(size_waiver=waiver),
+        )
+        self.assert_payload_fails("Gate 1 size_waiver differs from the packet file", self.gate1())
+        payload = self.gate1()
+        payload["size_waiver"] = dict(waiver)
+        self.assertTrue(self.check(payload).is_clean())
+
     def test_gate1_reject_is_not_compared(self):
         payload = self.gate1()
         payload["verdict"] = "REJECT"

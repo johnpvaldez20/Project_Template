@@ -70,6 +70,8 @@ It fails on a protected path without a gatekeeper packet.
 It fails when a planned regression test is not in the tree.
 For a packet with `test_paths`, it prints `tests_hash`: one hash of the locked tests on the head commit.
 It then fails when no file is under those paths.
+It prints `lines_changed`: the lines that the branch adds and removes outside `test_paths`.
+It fails when the branch is above a limit of `policy.packet_limits` and the packet has no `size_waiver`.
 
 ## What it checks
 
@@ -102,6 +104,7 @@ It then fails when no file is under those paths.
 26. An engine in `hosts.local_engines` has runtime `LOCAL`.
 27. The ledger of deferred work matches its schema. An item is not also a packet file.
 28. Each deferred item of a packet is in the ledger, or it is a packet file.
+29. A final plan and a packet branch are in the limits of `policy.packet_limits`, or the packet has a `size_waiver`.
 
 ## Modules
 

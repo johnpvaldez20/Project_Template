@@ -462,6 +462,71 @@ class ScopeDecisionTest(repo_fixture.ExampleCase):
         return gatecheck.expand_placeholders(payload, self.context)
 
 
+def limits(max_files, max_changed_lines=None) -> dict:
+    return {
+        "policy": {
+            "packet_limits": {"max_files": max_files, "max_changed_lines": max_changed_lines}
+        }
+    }
+
+
+WAIVER = {"granted": True, "reason": "The three files are one record and cannot merge alone."}
+
+
+class SizeLimitTest(repo_fixture.ExampleCase):
+    """A final plan lists no more files than the limit of the project file."""
+
+    def plan(self, name: str, count: int) -> dict:
+        payload = self.example(name)
+        payload["subsystem_scope"]["allowed_files"] = [
+            f"docs/design/item-{number}.md" for number in range(1, count + 1)
+        ]
+        for definition in payload["data_contracts"]["definitions"]:
+            definition["path"] = "docs/design/item-1.md"
+        return payload
+
+    def test_plan_above_the_file_limit_is_rejected(self):
+        self.assert_rejected(
+            self.plan("gate1-pass", 3),
+            "allowed_files has 3 entries. policy.packet_limits.max_files is 2.",
+            values=limits(2),
+        )
+
+    def test_plan_at_the_file_limit_passes(self):
+        self.assertEqual(self.errors(self.plan("gate1-pass", 2), values=limits(2)), [])
+
+    def test_waiver_with_a_reason_lets_a_large_plan_pass(self):
+        payload = self.plan("gate1-pass", 3)
+        payload["size_waiver"] = dict(WAIVER)
+        self.assertEqual(self.errors(payload, values=limits(2)), [])
+
+    def test_waiver_that_is_not_granted_does_not_count(self):
+        payload = self.plan("gate1-pass", 3)
+        payload["size_waiver"] = dict(WAIVER, granted=False)
+        self.assert_rejected(payload, "allowed_files has 3 entries", values=limits(2))
+
+    def test_waiver_needs_a_reason(self):
+        payload = self.plan("gate1-pass", 3)
+        payload["size_waiver"] = {"granted": True, "reason": "Large."}
+        self.assert_rejected(payload, "$/size_waiver/reason: shorter than 30")
+
+    def test_limit_that_is_null_is_no_limit(self):
+        self.assertEqual(self.errors(self.plan("gate1-pass", 9), values=limits(None)), [])
+
+    def test_project_without_limits_has_no_size_rule(self):
+        self.assertEqual(self.errors(self.plan("gate1-pass", 9)), [])
+
+    def test_limit_applies_to_a_final_plan_only(self):
+        payload = self.plan("gate1-reject-prose-plan", 3)
+        self.assertEqual(self.errors(payload, values=limits(2)), [])
+
+    def test_limit_applies_to_a_ready_packet(self):
+        packet = self.packet()
+        packet["subsystem_scope"]["allowed_files"] = ["src/domain/a.md", "src/domain/b.md"]
+        packet["data_contracts"]["definitions"][0]["path"] = "src/domain/a.md"
+        self.assert_rejected(packet, "allowed_files has 2 entries", live=True, values=limits(1))
+
+
 ENGINES = {"hosts": {"local_engines": ["LLAMA_CPP"]}}
 
 

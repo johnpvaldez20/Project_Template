@@ -166,6 +166,17 @@ Change that list when you rename a layer.
 The examples in `docs/governance/examples/` have their own catalog.
 Your catalog does not change them. Do not edit them for your product.
 
+## Set the packet limits
+
+1. Set `policy.packet_limits.max_files` to the most files of one packet, or `null`.
+2. Set `policy.packet_limits.max_changed_lines` to the most changed lines of one packet, or `null`.
+3. Split a plan that is above a limit. Record the part that waits in the ledger of deferred work.
+4. When a plan cannot be split, let the gatekeeper record `size_waiver` in the packet file.
+
+The gate checker counts the entries in `allowed_files` of each READY packet.
+The `scope` check counts the modified files and the changed lines of a packet branch.
+The files under `test_paths` are not in that count.
+
 ## Record the deferred work
 
 1. Keep `architecture.deferred_ledger` as `docs/design/deferred.json`, or remove the key.

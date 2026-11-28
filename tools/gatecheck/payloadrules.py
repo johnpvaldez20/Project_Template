@@ -34,6 +34,7 @@ def extra_errors(payload: dict, project: dict, root: Path | None = None) -> list
     errors.extend(_definition_path_errors(payload))
     errors.extend(_locked_plan_errors(payload, project))
     errors.extend(_family_errors(payload, project))
+    errors.extend(_size_errors(payload, project))
     if payload.get("gate") == "G2_CODING":
         errors.extend(_gate2_errors(payload, project))
     if payload.get("gate") == "G3_QA_MERGE":
@@ -84,6 +85,17 @@ def path_covers(entry: str, path: str) -> bool:
 def policy_is_on(project: dict, name: str) -> bool:
     """True when the project file sets an optional policy to true."""
     return project["policy"].get(name) is True
+
+
+def packet_limit(project: dict, name: str) -> int | None:
+    """Return one limit of policy.packet_limits, or None when the project sets no limit."""
+    value = _dict(project["policy"].get("packet_limits")).get(name)
+    return value if _is_int(value) else None
+
+
+def size_is_waived(payload: dict) -> bool:
+    """True when a packet or a Gate 1 payload has a granted size_waiver."""
+    return _dict(payload.get("size_waiver")).get("granted") is True
 
 
 def is_human(agent: dict) -> bool:
@@ -374,6 +386,22 @@ def _tests_block_errors(payload: dict, paths: list[str]) -> list[str]:
     if not paths:
         return ["the tests block needs verification_plan.test_paths"]
     return []
+
+
+def _size_errors(payload: dict, project: dict) -> list[str]:
+    """A final plan lists no more entries in allowed_files than the project limit."""
+    limit = packet_limit(project, "max_files")
+    if limit is None or payload.get("gate") not in ("PACKET", "G1_PLANNING"):
+        return []
+    if not _plan_is_final(payload) or size_is_waived(payload):
+        return []
+    count = len(allowed_files(payload))
+    if count <= limit:
+        return []
+    return [
+        f"allowed_files has {count} entries. policy.packet_limits.max_files is {limit}. "
+        "Split the packet, or record size_waiver."
+    ]
 
 
 def _definition_path_errors(payload: dict) -> list[str]:
