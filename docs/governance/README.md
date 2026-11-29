@@ -18,8 +18,10 @@ SPDX-License-Identifier: LicenseRef-UNSET
 | `schemas/project.schema.json` | The project file `.governance/project.json`. |
 | `schemas/use-cases.schema.json` | The use-case catalog. |
 | `schemas/state-machines.schema.json` | The state-machine catalog. |
+| `schemas/deferred.schema.json` | The ledger of deferred work. |
 | `examples/valid/` | Payloads that must validate. |
 | `examples/invalid/` | Payloads that must be rejected. |
+| `examples/chain/` | An example set. It holds its own project values and the full chain of one packet. |
 | `examples/architecture.json` | The architecture block that the examples use. |
 | `examples/fixtures/` | The catalog that the examples use. |
 
@@ -28,6 +30,7 @@ Project values live in `.governance/project.json`.
 `python3 tools/gatecheck/gatecheck.py` checks schemas, examples, packets, headers, paths, workflows, imports, and the architecture catalog.
 A gate verdict has a gatekeeper or owner author. The author is not the worker.
 
-Schema version is 2.0.0.
+Schema version is 2.1.0.
+A payload of version 2.0.0 stays valid.
 This is the generic template.
 It is not a continuation of a product-specific schema.

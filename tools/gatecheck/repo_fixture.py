@@ -41,6 +41,7 @@ SNAPSHOT_FILES = (
     ".github/rulesets/main.json",
     "docs/design/fixtures/use-cases.json",
     "docs/design/fixtures/state-machines.json",
+    "docs/design/deferred.json",
     "docs/design/packets/PKT-0001.json",
 )
 LIVE_JSON_DIRS = ("docs/governance/schemas/", "docs/governance/examples/")
@@ -87,7 +88,7 @@ def copy_repo(destination: Path) -> Path:
 def _page_files(destination: Path) -> dict[str, str]:
     """Short pages that the gate needs. The gate does not read their text."""
     header = markdown_header()
-    invalid = sorted((destination / "docs/governance/examples/invalid").glob("*.json"))
+    invalid = sorted((destination / "docs/governance/examples").rglob("invalid/*.json"))
     index = "".join(f"- `{path.stem}`\n" for path in invalid)
     pages = {
         "README.md": header + "# Template repository\n",
@@ -187,13 +188,22 @@ class ExampleCase(unittest.TestCase):
     def packet(self) -> dict:
         return read_json(self.root, "docs/design/packets/PKT-0001.json")
 
-    def errors(self, payload: dict, live: bool = False) -> list[str]:
-        """Return the checker errors. A live payload uses the project catalog."""
+    def errors(
+        self, payload: dict, live: bool = False, values: dict | None = None
+    ) -> list[str]:
+        """Return the checker errors. A live payload uses the project catalog.
+
+        The values are project values for this check only, as in an example set.
+        """
         project = self.project if live else self.context
+        if values:
+            project = projectfile.overlay(project, values)
         return gatecheck.payload_errors(self.schemas, payload, project, self.root)
 
-    def assert_rejected(self, payload: dict, fragment: str, live: bool = False) -> None:
-        errors = self.errors(payload, live)
+    def assert_rejected(
+        self, payload: dict, fragment: str, live: bool = False, values: dict | None = None
+    ) -> None:
+        errors = self.errors(payload, live, values)
         self.assertTrue(
             any(fragment in line for line in errors),
             f"no error contains {fragment!r}: {errors}",

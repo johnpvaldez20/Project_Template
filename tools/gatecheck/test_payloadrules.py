@@ -10,6 +10,7 @@ Run: python3 -m unittest discover -s tools/gatecheck -v
 import copy
 import unittest
 
+import gatecheck
 import payloadrules
 import repo_fixture
 
@@ -27,6 +28,7 @@ class ValidExampleTest(repo_fixture.ExampleCase):
         for name in (
             "gate1-pass",
             "gate1-reject-prose-plan",
+            "gate1-reject-with-a-scope-decision",
             "gate2-pass",
             "gate2-reject-stale-base",
             "gate3-merge-approved",
@@ -37,6 +39,25 @@ class ValidExampleTest(repo_fixture.ExampleCase):
 
     def test_example_packet_has_no_error(self):
         self.assertEqual(self.errors(self.packet(), live=True), [])
+
+
+class VersionTest(repo_fixture.ExampleCase):
+    """An old payload stays valid. The schema accepts each version in its list."""
+
+    def test_payload_of_the_first_version_stays_valid(self):
+        payload = self.example("gate2-pass")
+        self.assertEqual(payload["provenance"]["schema_version"], "2.0.0")
+        self.assertEqual(self.errors(payload), [])
+
+    def test_payload_of_the_current_version_is_valid(self):
+        payload = self.example("gate2-pass")
+        payload["provenance"]["schema_version"] = self.project["schema_version"]
+        self.assertEqual(self.errors(payload), [])
+
+    def test_version_outside_the_list_is_rejected(self):
+        payload = self.example("gate2-pass")
+        payload["provenance"]["schema_version"] = "1.0.0"
+        self.assert_rejected(payload, "$/provenance/schema_version: value is not in enum")
 
 
 class SignerTest(repo_fixture.ExampleCase):
@@ -255,6 +276,381 @@ class Gate3EvidenceTest(repo_fixture.ExampleCase):
         payload = self.example("gate3-merge-approved")
         payload["github"]["head_sha"] = "5e6d7c8"
         self.assert_rejected(payload, "$/github/head_sha: does not match pattern")
+
+
+TESTS_HASH = "0f1e2d3c4b5a6978" * 4
+OTHER_HASH = "f0e1d2c3b4a59687" * 4
+LOCKED = {"policy": {"locked_tests": True}}
+
+
+class LockedTestsCase(repo_fixture.ExampleCase):
+    """Payloads of a packet that names test_paths."""
+
+    def locked_gate1(self) -> dict:
+        payload = self.example("gate1-pass")
+        payload["subsystem_scope"]["allowed_files"].append("docs/design/tests/")
+        payload["verification_plan"]["test_paths"] = ["docs/design/tests/"]
+        author = copy.deepcopy(payload["provenance"]["worker"])
+        author.update(agent_id="local-qa-01", role="QA")
+        payload["tests"] = {
+            "hash": TESTS_HASH,
+            "red_run": {
+                "head_sha": "a" * 40,
+                "command": "python3 -m unittest discover -s tools/gatecheck -v",
+                "exit_code": 1,
+                "run_url": payload["handoff_artifact"]["url"].split("/issues/")[0]
+                + "/actions/runs/1001",
+            },
+            "author": author,
+        }
+        return payload
+
+    def locked_gate3(self) -> dict:
+        payload = self.example("gate3-merge-approved")
+        runs = payload["test_integrity_audit"]["regression_test"]
+        runs["red_run"]["tests_hash"] = TESTS_HASH
+        runs["green_run"]["tests_hash"] = TESTS_HASH
+        return payload
+
+
+class LockedPlanTest(LockedTestsCase):
+    def test_gate1_pass_with_locked_tests_is_valid(self):
+        self.assertEqual(self.errors(self.locked_gate1()), [])
+        self.assertEqual(self.errors(self.locked_gate1(), values=LOCKED), [])
+
+    def test_test_path_must_be_in_allowed_files(self):
+        payload = self.locked_gate1()
+        payload["verification_plan"]["test_paths"] = ["docs/other/tests/"]
+        self.assert_rejected(payload, "test path docs/other/tests/ is not in allowed_files")
+
+    def test_allowed_file_does_not_put_its_directory_in_scope(self):
+        payload = self.locked_gate1()
+        payload["subsystem_scope"]["allowed_files"][-1] = "docs/design/tests/item_test.md"
+        self.assert_rejected(payload, "test path docs/design/tests/ is not in allowed_files")
+
+    def test_test_path_can_be_one_file_in_an_allowed_directory(self):
+        payload = self.locked_gate1()
+        payload["verification_plan"]["test_paths"] = ["docs/design/tests/item_test.md"]
+        self.assertEqual(self.errors(payload), [])
+
+    def test_test_path_must_be_normal(self):
+        payload = self.locked_gate1()
+        payload["verification_plan"]["test_paths"] = ["docs/design/tests/../tests/"]
+        self.assert_rejected(payload, "test path docs/design/tests/../tests/ is not a normal")
+
+    def test_packet_test_path_must_be_in_allowed_files(self):
+        packet = self.packet()
+        packet["verification_plan"]["test_paths"] = ["src/domain/tests/"]
+        self.assert_rejected(packet, "test path src/domain/tests/ is not in allowed_files", live=True)
+
+    def test_gate1_pass_with_test_paths_needs_the_tests_block(self):
+        payload = self.locked_gate1()
+        del payload["tests"]
+        self.assert_rejected(payload, "Gate 1 PASS names test_paths but has no tests block")
+
+    def test_gate1_reject_can_come_before_the_tests(self):
+        payload = self.example("gate1-reject-prose-plan")
+        payload["subsystem_scope"]["allowed_files"].append("docs/design/tests/")
+        payload["verification_plan"]["test_paths"] = ["docs/design/tests/"]
+        self.assertEqual(self.errors(payload), [])
+
+    def test_tests_block_needs_test_paths(self):
+        payload = self.locked_gate1()
+        del payload["verification_plan"]["test_paths"]
+        self.assert_rejected(payload, "the tests block needs verification_plan.test_paths")
+
+    def test_red_run_of_the_tests_must_fail(self):
+        payload = self.locked_gate1()
+        payload["tests"]["red_run"]["exit_code"] = 0
+        self.assert_rejected(payload, "$/tests/red_run/exit_code: matched not schema")
+
+    def test_tests_hash_must_be_a_sha256(self):
+        payload = self.locked_gate1()
+        payload["tests"]["hash"] = "0f1e2d3"
+        self.assert_rejected(payload, "$/tests/hash: does not match pattern")
+
+    def test_gatekeeper_does_not_judge_its_own_tests(self):
+        payload = self.locked_gate1()
+        payload["tests"]["author"] = copy.deepcopy(payload["provenance"]["author"])
+        self.assert_rejected(payload, "author is the test author")
+
+    def test_test_author_agent_is_checked(self):
+        payload = self.locked_gate1()
+        payload["tests"]["author"]["runtime"] = "CLOUD"
+        self.assert_rejected(payload, "tests.author host kind OWNER_MACHINE does not match runtime CLOUD")
+
+    def test_policy_requires_test_paths_on_a_gate1_pass(self):
+        payload = self.example("gate1-pass")
+        self.assertEqual(self.errors(payload), [])
+        self.assert_rejected(
+            payload, "policy.locked_tests requires verification_plan.test_paths", values=LOCKED
+        )
+
+    def test_policy_requires_test_paths_on_a_ready_packet(self):
+        self.assert_rejected(
+            self.packet(),
+            "policy.locked_tests requires verification_plan.test_paths",
+            live=True,
+            values=LOCKED,
+        )
+
+    def test_policy_does_not_apply_to_a_reject(self):
+        self.assertEqual(self.errors(self.example("gate1-reject-prose-plan"), values=LOCKED), [])
+
+
+class LockedEvidenceTest(LockedTestsCase):
+    def test_approval_with_one_hash_on_the_two_runs_is_valid(self):
+        self.assertEqual(self.errors(self.locked_gate3()), [])
+        self.assertEqual(self.errors(self.locked_gate3(), values=LOCKED), [])
+
+    def test_green_run_must_have_the_hash_of_the_red_run(self):
+        payload = self.locked_gate3()
+        payload["test_integrity_audit"]["regression_test"]["green_run"]["tests_hash"] = OTHER_HASH
+        self.assert_rejected(payload, "green_run.tests_hash differs from red_run.tests_hash")
+
+    def test_each_run_must_record_the_hash(self):
+        payload = self.locked_gate3()
+        del payload["test_integrity_audit"]["regression_test"]["red_run"]["tests_hash"]
+        self.assert_rejected(payload, "red_run and green_run must each record tests_hash")
+
+    def test_policy_requires_the_hash_on_an_approval(self):
+        payload = self.example("gate3-merge-approved")
+        self.assertEqual(self.errors(payload), [])
+        self.assert_rejected(
+            payload, "policy.locked_tests requires tests_hash on red_run and on green_run", values=LOCKED
+        )
+
+    def test_reject_can_report_a_changed_test(self):
+        payload = self.locked_gate3()
+        payload["test_integrity_audit"]["regression_test"]["green_run"]["tests_hash"] = OTHER_HASH
+        payload["verdict"] = "REJECT_TO_CODING"
+        del payload["merge"]
+        payload["blocking_defects"] = [
+            {"code": "LOCKED_TEST_CHANGED", "message": "The tests hash of the green run is not the hash of the red run."}
+        ]
+        self.assertEqual(self.errors(payload, values=LOCKED), [])
+
+
+class ScopeDecisionTest(repo_fixture.ExampleCase):
+    """A Gate 1 REJECT can propose a cut of the plan as data."""
+
+    def test_pass_cannot_carry_a_scope_decision(self):
+        payload = self.example("gate1-pass")
+        payload["scope_decision"] = self.example("gate1-reject-with-a-scope-decision")["scope_decision"]
+        self.assert_rejected(payload, "$/allOf0: matched not schema")
+
+    def test_scope_decision_needs_one_deferred_item(self):
+        payload = self.example("gate1-reject-with-a-scope-decision")
+        payload["scope_decision"]["defer"] = []
+        self.assert_rejected(payload, "$/scope_decision/defer: fewer than 1 items")
+
+    def test_deferred_item_needs_a_reason(self):
+        payload = self.example("gate1-reject-with-a-scope-decision")
+        del payload["scope_decision"]["defer"][0]["reason"]
+        self.assert_rejected(payload, "$/scope_decision/defer/0: missing required property reason")
+
+    def test_packet_of_an_example_can_defer_an_item_of_the_example_ledger(self):
+        packet = self.example_packet()
+        self.assertEqual(self.errors(packet), [])
+        packet["deferred_items"].append("PKT-0999")
+        self.assert_rejected(
+            packet, "deferred item PKT-0999 is not in the ledger and is not a packet file"
+        )
+
+    def example_packet(self) -> dict:
+        payload = repo_fixture.read_json(self.root, "docs/governance/examples/chain/valid/packet.json")
+        return gatecheck.expand_placeholders(payload, self.context)
+
+
+def limits(max_files, max_changed_lines=None) -> dict:
+    return {
+        "policy": {
+            "packet_limits": {"max_files": max_files, "max_changed_lines": max_changed_lines}
+        }
+    }
+
+
+WAIVER = {"granted": True, "reason": "The three files are one record and cannot merge alone."}
+
+
+class SizeLimitTest(repo_fixture.ExampleCase):
+    """A final plan lists no more files than the limit of the project file."""
+
+    def plan(self, name: str, count: int) -> dict:
+        payload = self.example(name)
+        payload["subsystem_scope"]["allowed_files"] = [
+            f"docs/design/item-{number}.md" for number in range(1, count + 1)
+        ]
+        for definition in payload["data_contracts"]["definitions"]:
+            definition["path"] = "docs/design/item-1.md"
+        return payload
+
+    def test_plan_above_the_file_limit_is_rejected(self):
+        self.assert_rejected(
+            self.plan("gate1-pass", 3),
+            "allowed_files has 3 entries. policy.packet_limits.max_files is 2.",
+            values=limits(2),
+        )
+
+    def test_plan_at_the_file_limit_passes(self):
+        self.assertEqual(self.errors(self.plan("gate1-pass", 2), values=limits(2)), [])
+
+    def test_waiver_with_a_reason_lets_a_large_plan_pass(self):
+        payload = self.plan("gate1-pass", 3)
+        payload["size_waiver"] = dict(WAIVER)
+        self.assertEqual(self.errors(payload, values=limits(2)), [])
+
+    def test_waiver_that_is_not_granted_does_not_count(self):
+        payload = self.plan("gate1-pass", 3)
+        payload["size_waiver"] = dict(WAIVER, granted=False)
+        self.assert_rejected(payload, "allowed_files has 3 entries", values=limits(2))
+
+    def test_waiver_needs_a_reason(self):
+        payload = self.plan("gate1-pass", 3)
+        payload["size_waiver"] = {"granted": True, "reason": "Large."}
+        self.assert_rejected(payload, "$/size_waiver/reason: shorter than 30")
+
+    def test_limit_that_is_null_is_no_limit(self):
+        self.assertEqual(self.errors(self.plan("gate1-pass", 9), values=limits(None)), [])
+
+    def test_project_without_limits_has_no_size_rule(self):
+        self.assertEqual(self.errors(self.plan("gate1-pass", 9)), [])
+
+    def test_limit_applies_to_a_final_plan_only(self):
+        payload = self.plan("gate1-reject-prose-plan", 3)
+        self.assertEqual(self.errors(payload, values=limits(2)), [])
+
+    def test_limit_applies_to_a_ready_packet(self):
+        packet = self.packet()
+        packet["subsystem_scope"]["allowed_files"] = ["src/domain/a.md", "src/domain/b.md"]
+        packet["data_contracts"]["definitions"][0]["path"] = "src/domain/a.md"
+        self.assert_rejected(packet, "allowed_files has 2 entries", live=True, values=limits(1))
+
+
+ENGINES = {"hosts": {"local_engines": ["LLAMA_CPP"]}}
+
+
+class EngineTest(repo_fixture.ExampleCase):
+    """An engine in hosts.local_engines runs only on the owner machine."""
+
+    def coded_with(self, engine: str, local: bool) -> dict:
+        payload = self.example("gate2-pass")
+        worker = payload["provenance"]["worker"]
+        worker["model"] = {"provider": "OTHER", "name": "model-c", "engine": engine}
+        if local:
+            worker["runtime"] = "LOCAL"
+            worker["host"]["kind"] = "OWNER_MACHINE"
+        return payload
+
+    def test_local_engine_outside_local_runtime_is_rejected(self):
+        self.assert_rejected(
+            self.coded_with("LLAMA_CPP", local=False),
+            "worker names the local engine LLAMA_CPP outside LOCAL runtime",
+            values=ENGINES,
+        )
+
+    def test_local_engine_on_the_owner_machine_passes(self):
+        self.assertEqual(self.errors(self.coded_with("LLAMA_CPP", local=True), values=ENGINES), [])
+
+    def test_engine_that_is_not_in_the_list_can_run_in_the_cloud(self):
+        self.assertEqual(self.errors(self.coded_with("OTHER_ENGINE", local=False), values=ENGINES), [])
+
+    def test_project_without_the_list_has_no_engine_rule(self):
+        self.assertEqual(self.errors(self.coded_with("LLAMA_CPP", local=False)), [])
+
+    def test_engine_name_is_upper_case(self):
+        self.assert_rejected(
+            self.coded_with("llama_cpp", local=True),
+            "$/provenance/worker/model/engine: does not match pattern",
+        )
+
+    def test_template_lists_its_local_engines(self):
+        self.assertIn("LLAMA_CPP", self.project["hosts"]["local_engines"])
+
+
+INDEPENDENT = {"policy": {"model_independence": True}}
+
+
+def model(letter: str) -> dict:
+    return {"provider": "OTHER", "name": f"model-{letter}", "family": f"vendor-{letter}/model-{letter}"}
+
+
+class IndependenceTest(LockedTestsCase):
+    """No model family judges its own work. The project file turns the rule on."""
+
+    def judged_by_models(self, payload: dict, author: str, worker: str) -> dict:
+        payload["provenance"]["author"]["model"] = model(author)
+        payload["provenance"]["worker"]["model"] = model(worker)
+        return payload
+
+    def test_rule_is_off_when_the_project_file_does_not_set_it(self):
+        payload = self.judged_by_models(self.example("gate2-pass"), "a", "a")
+        self.assertEqual(self.errors(payload), [])
+
+    def test_judge_must_not_have_the_family_of_the_coder(self):
+        payload = self.judged_by_models(self.example("gate2-pass"), "a", "a")
+        self.assert_rejected(
+            payload,
+            "author and worker have the model family vendor-a/model-a. "
+            "A model family does not judge its own work.",
+            values=INDEPENDENT,
+        )
+
+    def test_two_families_pass(self):
+        payload = self.judged_by_models(self.example("gate2-pass"), "a", "b")
+        self.assertEqual(self.errors(payload, values=INDEPENDENT), [])
+
+    def test_human_judge_has_no_family(self):
+        payload = self.example("gate2-pass")
+        self.assertEqual(payload["provenance"]["author"]["model"]["provider"], "HUMAN")
+        payload["provenance"]["worker"]["model"] = model("a")
+        self.assertEqual(self.errors(payload, values=INDEPENDENT), [])
+
+    def test_worker_must_declare_its_family(self):
+        payload = self.example("gate2-pass")
+        self.assertNotIn("family", payload["provenance"]["worker"]["model"])
+        self.assert_rejected(
+            payload, "policy.model_independence needs model.family on worker", values=INDEPENDENT
+        )
+
+    def test_judge_that_is_a_model_must_declare_its_family(self):
+        payload = self.judged_by_models(self.example("gate2-pass"), "a", "b")
+        del payload["provenance"]["author"]["model"]["family"]
+        self.assert_rejected(
+            payload, "policy.model_independence needs model.family on author", values=INDEPENDENT
+        )
+
+    def test_gate1_judge_must_not_have_the_family_of_the_planner(self):
+        payload = self.judged_by_models(self.example("gate1-pass"), "a", "a")
+        self.assert_rejected(payload, "author and worker have the model family", values=INDEPENDENT)
+
+    def test_gate1_judge_must_not_have_the_family_of_the_test_author(self):
+        payload = self.judged_by_models(self.locked_gate1(), "a", "b")
+        payload["tests"]["author"]["model"] = model("a")
+        self.assert_rejected(
+            payload, "author and tests.author have the model family", values=INDEPENDENT
+        )
+        payload["tests"]["author"]["model"] = model("b")
+        self.assertEqual(self.errors(payload, values=INDEPENDENT), [])
+
+    def test_test_author_must_declare_its_family(self):
+        payload = self.judged_by_models(self.locked_gate1(), "a", "b")
+        self.assert_rejected(
+            payload, "policy.model_independence needs model.family on tests.author", values=INDEPENDENT
+        )
+
+    def test_gate3_judge_of_tests_that_gate1_did_not_judge(self):
+        payload = self.judged_by_models(self.example("gate3-merge-approved"), "a", "a")
+        self.assert_rejected(payload, "author and worker have the model family", values=INDEPENDENT)
+
+    def test_gate3_judge_can_have_the_family_of_the_author_of_locked_tests(self):
+        payload = self.judged_by_models(self.locked_gate3(), "a", "a")
+        self.assertEqual(self.errors(payload, values=INDEPENDENT), [])
+
+    def test_family_is_lower_case(self):
+        payload = self.judged_by_models(self.example("gate2-pass"), "a", "b")
+        payload["provenance"]["worker"]["model"]["family"] = "Vendor-B/Model-B"
+        self.assert_rejected(payload, "$/provenance/worker/model/family: does not match pattern")
 
 
 if __name__ == "__main__":

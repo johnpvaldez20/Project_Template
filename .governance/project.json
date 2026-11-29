@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0.0",
+  "schema_version": "2.1.0",
   "project": {
     "name": "PROJECT-NAME",
     "full_name": "Replace with the full project name",
@@ -40,7 +40,8 @@
       "^tools/gatecheck/"
     ],
     "amendment_path_patterns": [
-      "^docs/design/packets/"
+      "^docs/design/packets/",
+      "^docs/design/deferred\\.json$"
     ]
   },
   "verification": {
@@ -57,7 +58,8 @@
   "hosts": {
     "local_kinds": ["OWNER_MACHINE"],
     "cloud_kinds": ["CURSOR_CLOUD"],
-    "ci_kinds": ["GITHUB_ACTIONS"]
+    "ci_kinds": ["GITHUB_ACTIONS"],
+    "local_engines": ["OLLAMA", "LLAMA_CPP", "LM_STUDIO", "MLX", "VLLM"]
   },
   "ci": {
     "workflow_file": "ci.yml",
@@ -82,7 +84,13 @@
   "policy": {
     "max_cyclomatic_complexity": 10,
     "coverage_floor_percent": 85,
-    "forbidden_constructs": []
+    "forbidden_constructs": [],
+    "locked_tests": false,
+    "model_independence": false,
+    "packet_limits": {
+      "max_files": null,
+      "max_changed_lines": null
+    }
   },
   "gatekeeper": {
     "persona_id": "overseer-linus-v1",
@@ -95,6 +103,7 @@
     "document": "docs/design/ARCHITECTURE.md",
     "use_case_catalog": "docs/design/fixtures/use-cases.json",
     "state_machines": "docs/design/fixtures/state-machines.json",
+    "deferred_ledger": "docs/design/deferred.json",
     "change_paths": [
       "docs/design/ARCHITECTURE.md",
       "docs/design/fixtures/"

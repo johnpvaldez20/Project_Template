@@ -12,6 +12,7 @@ With no option, the tool checks the full repository.
 --payload checks gate payloads that are in files.
 --pr checks the commits between the base branch and HEAD.
 --evidence checks the test report and the coverage report from CI.
+--stats counts the verdicts in saved payload files.
 --spdx-only checks the license headers.
 """
 
@@ -25,19 +26,23 @@ from pathlib import Path
 from typing import Any
 
 import architecture
+import deferred
 import evidence
 import handoff
 import payloadrules
 import projectfile
 import repofiles
 import schema_validate
+import stats
 import treecheck
 
 SCHEMAS_DIR = "docs/governance/schemas"
 VALID_DIR = "docs/governance/examples/valid"
 INVALID_DIR = "docs/governance/examples/invalid"
+EXAMPLES_DIR = "docs/governance/examples"
 EXAMPLE_ARCHITECTURE = "docs/governance/examples/architecture.json"
 EXAMPLE_INDEX = "docs/governance/examples/README.md"
+SET_VALUES = "project-values.json"
 PACKETS_DIR = "docs/design/packets"
 CONFIG_PATH = ".governance/project.json"
 
@@ -49,6 +54,8 @@ GATE_FILES = {
 }
 
 PROJECT_SCHEMA = "project.schema.json"
+LEDGER_SCHEMA = "deferred.schema.json"
+VERSION_REF = "common.schema.json#/$defs/schema_version"
 ARCHITECTURE_REF = "project.schema.json#/properties/architecture"
 CATALOG_SCHEMAS = {
     "use_case_catalog": "use-cases.schema.json",
@@ -63,6 +70,7 @@ lane_conflicts = payloadrules.lane_conflicts
 packet_id_ok = payloadrules.packet_id_ok
 payload_extra_errors = payloadrules.extra_errors
 path_is_protected = projectfile.path_is_protected
+expand_placeholders = projectfile.expand_placeholders
 
 
 class Report:
@@ -111,34 +119,6 @@ class Report:
         lines = [f"{kind:<4}  {text}" for kind, text in rows]
         lines.append(f"{len(self.passed)} passed, {len(self.failures)} failed")
         return "\n".join(lines) + "\n"
-
-
-def expand_placeholders(value: Any, project: dict) -> Any:
-    """Replace project tokens. Examples stay free of a slug and a language id."""
-    repository = project["project"]["repository"]
-    base = f"https://github.com/{repository}"
-    prefix = project["packet"]["id_prefix"]
-    language = project.get("toolchain", {}).get("language", "undecided")
-
-    def one(text: str) -> str:
-        text = text.replace("{{repository}}", repository).replace("{{github_base}}", base)
-        text = text.replace("{{toolchain_language}}", language)
-        return re.sub(
-            r"\{\{packet:([0-9]{4,})\}\}",
-            lambda match: f"{prefix}-{match.group(1)}",
-            text,
-        )
-
-    def walk(node: Any) -> Any:
-        if isinstance(node, str):
-            return one(node)
-        if isinstance(node, list):
-            return [walk(item) for item in node]
-        if isinstance(node, dict):
-            return {key: walk(item) for key, item in node.items()}
-        return node
-
-    return walk(value)
 
 
 def materialize_payload(payload: dict, project: dict) -> dict:
@@ -216,16 +196,19 @@ def _check_config(
 
 
 def _version_errors(project: dict, schemas: schema_validate.SchemaSet) -> list[str]:
-    """The project file and the common schema must name one schema version."""
+    """The project file names the current version: the last one in the schema list."""
     try:
-        target, _file = schemas.resolve(
-            "common.schema.json#/$defs/provenance/properties/schema_version", PROJECT_SCHEMA
-        )
+        target, _file = schemas.resolve(VERSION_REF, PROJECT_SCHEMA)
     except KeyError:
-        return ["common.schema.json does not define provenance.schema_version"]
-    expected = target.get("const") if isinstance(target, dict) else None
-    if project["schema_version"] != expected:
-        return [f"schema_version {project['schema_version']} is not the schema constant {expected}"]
+        return ["common.schema.json does not define schema_version"]
+    versions = target.get("enum") if isinstance(target, dict) else None
+    if not isinstance(versions, list) or not versions:
+        return ["schema_version in common.schema.json needs a list of versions"]
+    if project["schema_version"] != versions[-1]:
+        return [
+            f"schema_version {project['schema_version']} "
+            f"is not the current schema version {versions[-1]}"
+        ]
     return []
 
 
@@ -297,7 +280,18 @@ def check_payload_files(
             )
             checked.append(payload)
     if len(checked) > 1:
-        report.record(handoff.chain_errors(checked), "the payloads of each packet agree")
+        report.record(handoff.chain_errors(checked, project), "the payloads of each packet agree")
+    return report
+
+
+def payload_statistics(names: list[str], stdin_text: str | None = None) -> Report:
+    """Count the verdicts in saved payload files. This does not check the payloads."""
+    report = Report()
+    payloads: list[dict] = []
+    for name in names:
+        payloads.extend(payload for _label, payload in _read_payload_file(name, stdin_text, report))
+    for line in stats.summary(payloads):
+        report.info(line)
     return report
 
 
@@ -517,6 +511,7 @@ def run(root: Path) -> Report:
     _check_examples(schemas, root, project, report)
     _check_catalog(schemas, root, project["architecture"], report)
     _check_packets(schemas, root, project, report)
+    _check_ledger(schemas, root, project, report)
     _check_tree(root, project, report)
     return report
 
@@ -550,6 +545,27 @@ def _check_catalog(
         errors,
         f"{arch.get('use_case_catalog')} and {arch.get('state_machines')} are correct catalogs",
     )
+
+
+def _check_ledger(
+    schemas: schema_validate.SchemaSet, root: Path, project: dict, report: Report
+) -> None:
+    """Check the ledger of deferred work that the architecture block names."""
+    relative = deferred.ledger_path(project)
+    if relative is None:
+        return
+    document, errors = deferred.read(root, project)
+    if not errors and LEDGER_SCHEMA not in schemas.documents:
+        errors = [f"missing {SCHEMAS_DIR}/{LEDGER_SCHEMA}"]
+    if not errors:
+        _ok, found = schemas.validate_document(LEDGER_SCHEMA, document)
+        errors = [f"{relative}: {item}" for item in found]
+    count = 0
+    if not errors:
+        catalog, _machines, _problems = architecture.load_catalog(root, project["architecture"])
+        count = len(document["deferred"])
+        errors = deferred.ledger_errors(document["deferred"], root, set(catalog))
+    report.record(errors, f"{relative} is a correct ledger of deferred work ({count} items)")
 
 
 def _catalog_file_errors(
@@ -597,6 +613,7 @@ def example_project(root: Path, project: dict, report: Report) -> dict | None:
 
     A project replaces its use cases and its state machines when it adopts
     the template. The examples must stay valid after that edit.
+    The examples also do not follow the optional policies of the project.
     """
     path = root / EXAMPLE_ARCHITECTURE
     if not path.is_file():
@@ -607,7 +624,7 @@ def example_project(root: Path, project: dict, report: Report) -> dict | None:
     except json.JSONDecodeError as exc:
         report.fail(f"{EXAMPLE_ARCHITECTURE}: invalid JSON: {exc}")
         return None
-    example = dict(project)
+    example = projectfile.plain(project)
     example["architecture"] = block
     return example
 
@@ -623,6 +640,7 @@ def _check_examples(
         report.record([f"{EXAMPLE_ARCHITECTURE}: {item}" for item in shape], "")
         return
     _check_catalog(schemas, root, example["architecture"], report)
+    _check_ledger(schemas, root, example, report)
     for relative in (VALID_DIR, INVALID_DIR):
         rows = _load_json_dir(root, root / relative, report)
         if not rows:
@@ -637,6 +655,8 @@ def _check_examples(
                 report,
                 must_reject=relative == INVALID_DIR,
             )
+    for directory in _set_directories(root):
+        _check_example_set(schemas, root, directory, example, report)
     _check_example_index(root, report)
 
 
@@ -644,12 +664,123 @@ def _check_example_index(root: Path, report: Report) -> None:
     """Each invalid example must have a row in the examples page."""
     index = root / EXAMPLE_INDEX
     text = index.read_text(encoding="utf-8") if index.is_file() else ""
+    paths = sorted((root / INVALID_DIR).glob("*.json"))
+    for directory in _set_directories(root):
+        paths.extend(sorted((directory / "invalid").glob("*.json")))
     missing = [
         f"{_rel(root, path)} has no row in {EXAMPLE_INDEX}"
-        for path in sorted((root / INVALID_DIR).glob("*.json"))
+        for path in paths
         if f"`{path.stem}`" not in text
     ]
     report.record(missing, "each invalid example has a row in the examples page")
+
+
+def _set_directories(root: Path) -> list[Path]:
+    """A set is a directory of the examples that has its own project values."""
+    return sorted(path.parent for path in (root / EXAMPLES_DIR).glob(f"*/{SET_VALUES}"))
+
+
+def _check_example_set(
+    schemas: schema_validate.SchemaSet, root: Path, directory: Path, base: dict, report: Report
+) -> None:
+    """Check the chain of one set: the packet file and the verdicts of its gates.
+
+    A valid payload has no error alone, against the packet, and against the other gates.
+    An invalid payload takes the place of the valid payload of its gate. The chain
+    must then have an error.
+    """
+    name = _rel(root, directory)
+    project = _set_project(schemas, directory, base, name, report)
+    if project is None:
+        return
+    valid = _set_payloads(root, directory / "valid", project, report)
+    if not valid:
+        report.fail(f"no payloads found in {name}/valid")
+    chain = [payload for _path, payload in valid]
+    for path, payload in valid:
+        errors = _set_errors(schemas, root, project, payload, chain, with_chain=False)
+        report.record(
+            [f"{_rel(root, path)}: {item}" for item in errors], f"{_rel(root, path)} validates"
+        )
+    report.record(
+        [f"{name}/valid: {item}" for item in handoff.chain_errors(chain, project)],
+        f"the payloads of {name}/valid agree",
+    )
+    for path, payload in _set_payloads(root, directory / "invalid", project, report):
+        errors = _set_errors(schemas, root, project, payload, chain, with_chain=True)
+        if errors:
+            report.pass_(
+                f"{_rel(root, path)} is rejected ({len(errors)} error(s), first: {errors[0]})"
+            )
+        else:
+            report.fail(f"{_rel(root, path)} was accepted but must be rejected")
+
+
+def _set_project(
+    schemas: schema_validate.SchemaSet, directory: Path, base: dict, name: str, report: Report
+) -> dict | None:
+    """Lay the values of the set over the project of the examples."""
+    try:
+        values = _load_json(directory / SET_VALUES)
+    except json.JSONDecodeError as exc:
+        report.fail(f"{name}/{SET_VALUES}: invalid JSON: {exc}")
+        return None
+    if not isinstance(values, dict):
+        report.fail(f"{name}/{SET_VALUES} must be an object")
+        return None
+    project = projectfile.overlay(base, values)
+    _ok, errors = schemas.validate_document(PROJECT_SCHEMA, project)
+    for item in errors:
+        report.fail(f"{name}/{SET_VALUES}: {item}")
+    return None if errors else project
+
+
+def _set_payloads(
+    root: Path, directory: Path, project: dict, report: Report
+) -> list[tuple[Path, dict]]:
+    found: list[tuple[Path, dict]] = []
+    for path, payload in _load_json_dir(root, directory, report):
+        if isinstance(payload, dict) and payload.get("gate") in GATE_FILES:
+            expanded = expand_placeholders(payload, project)
+            found.append((path, materialize_payload(expanded, project)))
+        else:
+            report.fail(f"{_rel(root, path)}: missing or unknown gate")
+    return found
+
+
+def _set_errors(
+    schemas: schema_validate.SchemaSet,
+    root: Path,
+    project: dict,
+    payload: dict,
+    chain: list[dict],
+    *,
+    with_chain: bool,
+) -> list[str]:
+    """Return the errors of one payload in the chain of its set."""
+    others = [item for item in chain if not _same_slot(item, payload)]
+    errors = payload_errors(schemas, payload, project, root)
+    errors.extend(_set_packet_errors(payload, others))
+    if with_chain:
+        errors.extend(handoff.chain_errors(others + [payload], project))
+    return errors
+
+
+def _same_slot(left: dict, right: dict) -> bool:
+    return left.get("gate") == right.get("gate") and left.get("packet_id") == right.get("packet_id")
+
+
+def _set_packet_errors(payload: dict, others: list[dict]) -> list[str]:
+    """Compare each verdict with the packet file that the set holds for its packet."""
+    same = [item for item in others if item.get("packet_id") == payload.get("packet_id")]
+    if payload.get("gate") == "PACKET":
+        pairs = [(item, payload) for item in same if item.get("gate") != "PACKET"]
+    else:
+        pairs = [(payload, item) for item in same if item.get("gate") == "PACKET"]
+    errors: list[str] = []
+    for verdict, packet in pairs:
+        errors.extend(handoff.packet_errors(verdict, packet))
+    return errors
 
 
 def _check_packets(
@@ -749,6 +880,13 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="check the test report and the coverage report in ci.evidence",
     )
+    mode.add_argument(
+        "--stats",
+        nargs="+",
+        metavar="FILE",
+        help="count the verdicts in saved payload files for each worker role and each "
+        "model family. A file holds JSON, or text with json gate-payload blocks.",
+    )
     parser.add_argument(
         "--base",
         metavar="REF",
@@ -775,6 +913,8 @@ def main(argv: list[str] | None = None) -> int:
         report = check_pull_request(root, args.base, args.branch)
     elif args.evidence:
         report = check_reports(root)
+    elif args.stats:
+        report = payload_statistics(args.stats)
     else:
         report = run(root)
     sys.stdout.write(str(report))

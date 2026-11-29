@@ -248,6 +248,191 @@ class PullRequestTest(GitRepoCase):
         path.write_text(path.read_text(encoding="utf-8") + text, encoding="utf-8")
 
 
+class LockedTestsTest(GitRepoCase):
+    """The packet names test_paths. The check prints one hash of those files."""
+
+    TEST_FILE = "src/domain/tests/item_test.md"
+
+    def setUp(self) -> None:
+        super().setUp()
+
+        def lock(packet):
+            packet["subsystem_scope"]["allowed_files"].append("src/domain/tests/")
+            packet["verification_plan"]["test_paths"] = ["src/domain/tests/"]
+
+        self.edit_packet(lock)
+        self.commit("lock the tests of the plan")
+        self.git("checkout", "-q", "-b", BRANCH)
+
+    def hash_of_tests(self) -> str:
+        report = self.check()
+        self.assertTrue(report.is_clean(), str(report))
+        lines = [fact for fact in report.facts if fact.startswith("tests_hash ")]
+        self.assertEqual(len(lines), 1, report.facts)
+        value = lines[0].split(" ", 1)[1]
+        self.assertRegex(value, "^[0-9a-f]{64}$")
+        return value
+
+    def test_red_tests_give_a_hash(self):
+        self.write(self.TEST_FILE)
+        self.commit("add the red tests")
+        self.hash_of_tests()
+        facts = self.check().facts
+        self.assertIn("test_files 1", facts)
+        self.assertIn("each of the 3 planned regression tests is in the locked tests", facts)
+
+    def test_code_commit_keeps_the_hash(self):
+        self.write(self.TEST_FILE)
+        self.commit("add the red tests")
+        red = self.hash_of_tests()
+        self.write("src/domain/item.md", "record Item\n")
+        self.commit("add the item record")
+        self.assertEqual(self.hash_of_tests(), red)
+
+    def test_changed_test_changes_the_hash(self):
+        self.write(self.TEST_FILE)
+        self.commit("add the red tests")
+        red = self.hash_of_tests()
+        self.write(self.TEST_FILE, TESTS + "one more line\n")
+        self.commit("change a locked test")
+        self.assertNotEqual(self.hash_of_tests(), red)
+
+    def test_new_file_in_a_test_path_changes_the_hash(self):
+        self.write(self.TEST_FILE)
+        self.commit("add the red tests")
+        red = self.hash_of_tests()
+        self.write("src/domain/tests/helper.md", "helper\n")
+        self.commit("add a file to the locked tests")
+        self.assertNotEqual(self.hash_of_tests(), red)
+
+    def test_hash_is_evidence_for_the_commit(self):
+        self.write(self.TEST_FILE)
+        self.commit("add the red tests")
+        red = self.hash_of_tests()
+        self.write(self.TEST_FILE, TESTS + "a change that is not in a commit\n")
+        self.assertEqual(self.hash_of_tests(), red)
+
+    def test_branch_without_the_tests_fails(self):
+        self.write("src/domain/item.md")
+        self.commit("code before the tests")
+        self.assert_pr_fails("LOCKED_TESTS_MISSING: no file is under the test_paths of PKT-0001")
+
+    def test_planned_test_must_be_in_a_locked_file(self):
+        self.write(self.TEST_FILE, "item_id_present_after_save\nitem_draft_to_active\n")
+        self.write("src/domain/item.md", "item_active_to_archived\n")
+        self.commit("put one test name outside the locked tests")
+        self.assert_pr_fails(
+            "REGRESSION_TEST_MISSING: the plan of PKT-0001 names item_active_to_archived, "
+            "but no file under test_paths contains that name"
+        )
+
+
+class SizeLimitTest(GitRepoCase):
+    """The project file limits the files and the changed lines of one packet."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.set_limits(max_files=1, max_changed_lines=10)
+
+    def set_limits(self, **values) -> None:
+        repo_fixture.edit_json(
+            self.root,
+            ".governance/project.json",
+            lambda project: project["policy"].update(packet_limits=values),
+        )
+        self.commit("set the packet limits")
+
+    def branch(self) -> None:
+        self.git("checkout", "-q", "-b", BRANCH)
+
+    def test_small_packet_passes_and_gives_the_line_count(self):
+        self.branch()
+        self.write("src/domain/item.md")
+        self.commit("add the item record")
+        report = self.check()
+        self.assertTrue(report.is_clean(), str(report))
+        self.assertIn(f"lines_changed {len((HEADER + TESTS).splitlines())}", report.facts)
+
+    def test_too_many_changed_lines_fail(self):
+        self.branch()
+        self.write("src/domain/item.md", TESTS + "line\n" * 20)
+        self.commit("add a large item record")
+        self.assert_pr_fails("PACKET_TOO_LARGE: 28 lines are changed outside test_paths. The limit is 10.")
+
+    def test_deleted_lines_are_changed_lines(self):
+        self.write("src/domain/item.md", TESTS + "line\n" * 20)
+        self.commit("a large file on main")
+        self.branch()
+        self.write("src/domain/item.md")
+        self.commit("remove twenty lines")
+        self.assert_pr_fails("PACKET_TOO_LARGE: 20 lines are changed")
+
+    def test_too_many_files_fail(self):
+        self.edit_packet(
+            lambda packet: packet["subsystem_scope"]["allowed_files"].append("src/domain/more.md")
+        )
+        self.commit("widen the plan on main")
+        self.branch()
+        self.write("src/domain/item.md")
+        self.write("src/domain/more.md", "more\n")
+        self.commit("change two files")
+        self.assert_pr_fails("PACKET_TOO_LARGE: 2 files are modified outside test_paths. The limit is 1.")
+
+    def test_locked_tests_are_not_in_the_count(self):
+        def lock(packet):
+            packet["subsystem_scope"]["allowed_files"].append("src/domain/tests/")
+            packet["verification_plan"]["test_paths"] = ["src/domain/tests/"]
+
+        self.edit_packet(lock)
+        self.commit("lock the tests on main")
+        self.branch()
+        self.write("src/domain/tests/item_test.md", TESTS + "line\n" * 30)
+        self.write("src/domain/item.md", "record Item\n")
+        self.commit("add long tests and a short record")
+        report = self.check()
+        self.assertTrue(report.is_clean(), str(report))
+        self.assertIn("lines_changed 6", report.facts)
+
+    def test_waiver_in_the_packet_of_the_base_commit_lifts_the_limits(self):
+        waiver = {"granted": True, "reason": "The record is one table and cannot merge in parts."}
+        self.edit_packet(lambda packet: packet.update(size_waiver=waiver))
+        self.commit("grant the waiver on main")
+        self.branch()
+        self.write("src/domain/item.md", TESTS + "line\n" * 20)
+        self.commit("add a large item record")
+        report = self.check()
+        self.assertTrue(report.is_clean(), str(report))
+        self.assertIn("size_waiver is granted for PKT-0001. The size limits do not apply.", report.facts)
+
+    def test_branch_cannot_grant_its_own_waiver(self):
+        self.branch()
+        waiver = {"granted": True, "reason": "The coder wants a larger packet for this change."}
+        self.edit_packet(lambda packet: packet.update(size_waiver=waiver))
+        self.write("src/domain/item.md", TESTS + "line\n" * 20)
+        self.commit("grant a waiver on the branch")
+        self.assert_pr_fails("PACKET_TOO_LARGE")
+
+    def test_project_without_limits_gives_the_line_count_only(self):
+        self.set_limits(max_files=None, max_changed_lines=None)
+        self.branch()
+        self.write("src/domain/item.md", TESTS + "line\n" * 20)
+        self.commit("add a large item record")
+        report = self.check()
+        self.assertTrue(report.is_clean(), str(report))
+        self.assertIn("lines_changed 28", report.facts)
+
+
+class UnlockedTestsTest(GitRepoCase):
+    def test_packet_without_test_paths_gets_a_notice(self):
+        self.git("checkout", "-q", "-b", BRANCH)
+        self.write("src/domain/item.md")
+        self.commit("add the item record")
+        report = self.check()
+        self.assertTrue(report.is_clean(), str(report))
+        self.assertIn("packet PKT-0001 names no test_paths. Its tests are not locked.", report.facts)
+        self.assertFalse(any(fact.startswith("tests_hash") for fact in report.facts))
+
+
 JUNIT = """<?xml version="1.0" encoding="utf-8"?>
 <testsuites>
   <testsuite name="unit" tests="3">

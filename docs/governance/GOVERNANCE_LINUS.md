@@ -7,7 +7,7 @@ SPDX-License-Identifier: LicenseRef-UNSET
 
 **Persona id:** `overseer-linus-v1`
 **Role:** Gatekeeper for planning, coding, and QA workers
-**Schema version:** 2.0.0 (`docs/governance/schemas/`)
+**Schema version:** 2.1.0 (`docs/governance/schemas/`)
 **Project values:** `.governance/project.json`
 
 This document does not name a product, a product language, or a CI check name.
@@ -107,6 +107,8 @@ The author is the agent that wrote the payload.
 The worker is the agent whose work the payload judges.
 Each actor has `agent_id`, `role`, `runtime`, `host`, `model`, and `tool`.
 The checker rejects an OLLAMA model that claims runtime CLOUD.
+An agent can name `model.engine`. The engine is the program that runs the model.
+The checker rejects an engine in `hosts.local_engines` that claims a runtime other than LOCAL.
 The checker rejects a host kind that the project file does not allow for that runtime.
 The checker rejects a GATEKEEPER id that misses `gatekeeper.agent_id_pattern`.
 The checker rejects an OWNER id that misses `owner.agent_id_pattern`.
@@ -118,9 +120,30 @@ The merger on a Gate 3 payload is not the worker.
 The checker rejects a payload that breaks one of these rules.
 The Gate 3 worker is not the Gate 2 worker.
 The checker applies that rule when it gets the two payloads together.
+The Gate 2 worker is not the Gate 1 worker.
+The gatekeeper can permit it. The Gate 1 verdict then sets `planner_may_code.allowed` true.
+It gives a reason of at least 30 characters.
+The checker applies that rule when it gets the Gate 1 payload and the Gate 2 payload together.
+A gatekeeper packet and an architecture packet are exempt. One agent plans and codes such a packet.
 
 On a gatekeeper packet, the gatekeeper is the worker. The owner signs those verdicts.
 On an architecture packet, the owner is the worker. The gatekeeper signs those verdicts.
+
+An agent can declare `model.family`. Models of one family have the same training.
+Two settings of one model are one family.
+When `policy.model_independence` is true, no model family judges its own work.
+Each agent of a verdict then declares its family. A human declares none.
+
+1. The author of a Gate 1 verdict does not have the family of the planner.
+2. The author of a Gate 1 verdict does not have the family of the test author.
+3. The author of a Gate 2 verdict does not have the family of the coder.
+4. The author of a Gate 3 verdict does not have the family of the coder.
+5. The test author does not have the family of the coder.
+6. When Gate 1 did not judge the tests, the author of a Gate 3 verdict does not have the family of the QA worker.
+
+The checker applies rule 4 and rule 5 when it gets the payloads of the packet together.
+A gatekeeper packet and an architecture packet are exempt from rule 5.
+The agent declares the family. The checker compares the text. It cannot prove which model ran.
 
 A payload states who wrote it.
 The host records which account posted it.
@@ -135,6 +158,7 @@ Section 12 states the host rules that make two accounts necessary.
 | Step | Artifact | Producer |
 |---|---|---|
 | Plan | Issue `PKT-NNNN: <title>`, label `gate-1:pending` | PLANNER |
+| Tests | Branch `pkt/<id>-<slug>`, a pull request, and the red tests. Only for a packet with `test_paths`. | QA |
 | Gate 1 | Issue comment with the Gate 1 JSON. Label `gate-1:pass` or `gate-1:reject` | GATEKEEPER |
 | Code | Branch `pkt/<id>-<slug>` and a pull request. Open it before the work is green. | CODER |
 | CI | Check runs from the workflow on the head SHA | CI |
@@ -146,6 +170,12 @@ Section 12 states the host rules that make two accounts necessary.
 
 Use the packet id prefix from the project file.
 The table shows the default prefix.
+
+A packet can lock its tests. Such a packet names `test_paths`.
+The test author then makes the branch and the pull request.
+The test author pushes the red tests before Gate 1.
+The coder pushes the code to the same branch after Gate 1 PASS.
+Section 5 and section 7.2 state the rules.
 
 Post a payload in this fence:
 
@@ -218,6 +248,36 @@ A plan passes only when all of these are true.
    `layer` is a key in `architecture.layers`.
    Each allowed file is under that layer, or under `architecture.layer_exempt_prefixes`.
    Section 16 states the test names and the architecture-change rule.
+10. A packet with `verification_plan.test_paths` has locked tests.
+    Each test path is in `allowed_files`.
+    The test author pushes the tests to the packet branch before this verdict.
+    A PASS has the `tests` block: the tests hash, the red run, and the test author.
+    Copy the hash and the run from the `scope` check of the CI run on the test commit.
+    The test author is not the author of the verdict.
+    A REJECT can come before the tests exist.
+    When `policy.locked_tests` is true, each READY packet and each PASS names `test_paths`.
+11. `policy.packet_limits` can limit the size of a packet.
+    `max_files` is the most entries in `allowed_files`.
+    The `scope` check also counts the modified files and the changed lines of the branch.
+    The count does not include the files under `test_paths`.
+    A packet above a limit is two packets.
+    The gatekeeper can grant `size_waiver` with a reason of at least 30 characters.
+    The packet file and the PASS state the same waiver.
+
+The verdict of Gate 1 is `PASS` or `REJECT`.
+The gatekeeper judges the plan. The gatekeeper does not write the plan.
+A REJECT of a plan that is too large can have `scope_decision`.
+That block states the part to keep and each item to defer.
+The planner then changes the packet file and records each deferred item in the ledger.
+A PASS does not have `scope_decision`.
+
+The ledger of deferred work is `architecture.deferred_ledger` in the project file.
+An item has a packet id, a title, a reason, and the criteria that unblock it.
+A packet lists the work that its plan left out in `deferred_items`.
+Each id in that list is an item of the ledger, or it is a packet file.
+The checker fails when it is not. Thus work that a plan left out is not lost.
+An item can cite a use case. That use case is then covered until a packet cites it.
+Remove an item from the ledger when a packet file takes its id.
 
 Packet files in `docs/design/packets/` use `packet.schema.json`.
 They are plans, not verdicts.
@@ -226,7 +286,7 @@ A `BLOCKED` plan names `blocked_on` and does not start coding.
 
 CI reads the packet file, not the Gate 1 comment.
 A Gate 1 PASS states the same scope as the packet file.
-The allowed files, the use cases, the layer, the state machines, and the test names are equal.
+The allowed files, the use cases, the layer, the state machines, the test names, and the test paths are equal.
 The `--payload` check compares them.
 When they differ, amend the packet file first.
 
@@ -305,6 +365,19 @@ A READY packet has `regression_required` true.
 Its plan names one or more regression tests.
 A Gate 3 approval for that packet sets `regression_test.required` true.
 The `--payload` check compares the Gate 3 payload with the packet file.
+
+A packet with `test_paths` has locked tests.
+The `scope` check prints `tests_hash` in each CI run.
+The hash is for the files under `test_paths` on that commit.
+The red run and the green run each record `tests_hash`.
+`MERGE_APPROVED` requires the two values to be equal.
+The `--payload` check compares that value with the hash in the Gate 1 verdict.
+It also compares the red run with the red run in the Gate 1 verdict.
+A change to a locked test gives a different hash. The defect code is `LOCKED_TEST_CHANGED`.
+Only the test author changes a locked test.
+Gate 1 then judges the tests again and records the new hash.
+The Gate 2 worker is not the test author.
+A gatekeeper packet and an architecture packet are exempt from that last rule.
 
 Tests use fixed seeds, committed fixtures, and a temp directory per test.
 Tests do not use the wall clock.
@@ -415,6 +488,15 @@ On a `pkt/` branch, it reads the packet file from the base commit.
 It fails on a file outside `allowed_files`.
 It fails on a protected path without a gatekeeper packet.
 It fails when a planned regression test is not in the tree.
+For a packet with `test_paths`, it prints `tests_hash`.
+It then fails when no file is under those paths.
+It then fails when a planned regression test is not in a file under those paths.
+The `scope` step runs before each test step. A step that fails stops the job.
+The tests fail in the red run, and that run must print the hash.
+When `policy.locked_tests` is true, the checker fails on the other order.
+The `scope` check prints `lines_changed` for a packet branch.
+It fails with `PACKET_TOO_LARGE` when the branch is above a limit of `policy.packet_limits`.
+It reads `size_waiver` from the packet file of the base commit.
 A branch with another name is not a packet branch.
 It gets no gate verdict. Only the owner merges it.
 
@@ -485,7 +567,14 @@ A worker packet that changes them fails the `scope` check.
 The code owner review on the host is the last control on such a change.
 A schema change ships with updated examples.
 The checker fails when they drift.
-Bump `provenance.schema_version` when an old valid payload becomes invalid.
+
+`provenance.schema_version` names the schema set that a payload was written for.
+`common.schema.json` lists each version that the checker accepts.
+The last version in the list is the current version.
+The project file names the current version.
+A change that adds an optional field adds a version to the list.
+An old payload keeps its version and stays valid.
+Remove a version from the list only when a payload of that version can become invalid.
 
 An edit to the architecture document, a use case, or a state machine follows section 16.
 That edit is not a normal feature packet.
@@ -496,6 +585,7 @@ Do not amend a packet on a worker branch.
 `scope.amendment_path_patterns` lists those paths.
 A worker packet may name its own packet file.
 It may not name another packet file.
+The ledger of deferred work is also an amendment path. A worker packet may not name it.
 `gatekeeper_packet` true is required for a protected path and for another packet file.
 
 ## 14. Labels
@@ -513,6 +603,7 @@ Run the commands in `ci.check_commands`.
 | `python3 tools/gatecheck/gatecheck.py --payload <file>` | Check one or more gate payloads. |
 | `python3 tools/gatecheck/gatecheck.py --pr` | Check the branch against its base before a push. |
 | `python3 tools/gatecheck/gatecheck.py --evidence` | Check the test report and the coverage report. |
+| `python3 tools/gatecheck/gatecheck.py --stats <file>` | Count the verdicts in saved payloads for each worker role and each model family. |
 
 Use the host CLI to list the workflow run for the exact head SHA.
 Reset a rejected branch with a force-with-lease push of the base SHA to that branch.

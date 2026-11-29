@@ -52,6 +52,41 @@ class CiWorkflowTest(WorkflowCase):
         )
         self.assert_fails_with("workflow is missing command: python3 tools/gatecheck/gatecheck.py --pr")
 
+    def test_template_workflow_runs_the_pull_request_check_before_the_tests(self):
+        self._lock_tests()
+        self.assert_clean()
+
+    def test_locked_tests_need_the_pull_request_check_before_the_tests(self):
+        self._lock_tests()
+        self._put_scope_after_test()
+        self.assert_fails_with(
+            "the pull request check must run before the test check. "
+            "The red run must print the tests hash."
+        )
+
+    def test_step_order_is_free_when_the_tests_are_not_locked(self):
+        self._put_scope_after_test()
+        self.assert_clean()
+
+    def _lock_tests(self) -> None:
+        def lock(packet):
+            packet["subsystem_scope"]["allowed_files"].append("src/domain/tests/")
+            packet["verification_plan"]["test_paths"] = ["src/domain/tests/"]
+
+        repo_fixture.edit_json(self.root, "docs/design/packets/PKT-0001.json", lock)
+        repo_fixture.edit_json(
+            self.root,
+            ".governance/project.json",
+            lambda project: project["policy"].update(locked_tests=True),
+        )
+
+    def _put_scope_after_test(self) -> None:
+        scope = "run: python3 tools/gatecheck/gatecheck.py --pr"
+        test = "run: python3 -m unittest discover -s tools/gatecheck -v"
+        self.replace(scope, "run: PLACEHOLDER")
+        self.replace(test, scope)
+        self.replace("run: PLACEHOLDER", test)
+
     def test_job_name_must_be_the_required_check(self):
         self.replace("    name: gate\n", "    name: build\n")
         self.assert_fails_with("workflow job name must be gate")

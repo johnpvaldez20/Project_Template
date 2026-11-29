@@ -22,7 +22,7 @@ The checker fills that value from `ci.check_commands`.
 
 The examples have their own architecture catalog.
 `architecture.json` names the example layers and the example fixtures.
-`fixtures/` holds the example use case and the example state machine.
+`fixtures/` holds the example use case, the example state machine, and the example ledger of deferred work.
 A project replaces the catalog in `docs/design/fixtures/`.
 That edit does not change the examples.
 
@@ -41,6 +41,8 @@ The checker fails when a row is missing.
 | `gate1-pass-file-outside-layer` | PASS whose allowed file is outside the declared layer |
 | `gate1-pass-missing-constraint-test` | PASS that omits the use-case constraint test |
 | `gate1-verdict-signed-by-a-planner` | A planner signs the verdict |
+| `gate1-pass-with-a-scope-decision` | PASS that has `scope_decision`. Only a REJECT proposes a cut |
+| `packet-defers-an-item-that-is-not-recorded` | A deferred item is not in the ledger and is not a packet file |
 | `packet-hardcodes-issue-number` | A packet file contains `issue_number` |
 | `packet-hardcodes-base-sha` | A packet file contains `base_sha` |
 | `packet-architecture-change-by-planner` | Architecture packet whose worker is not OWNER |
@@ -79,3 +81,53 @@ The checker fails when a row is missing.
 Valid Gate 2 and Gate 3 files omit `issue_number` and `base_sha`.
 Those fields stay optional on a verdict.
 They are forbidden in a packet file.
+
+## Example sets
+
+A set is a directory on this page level that has the file `project-values.json`.
+That file holds project values. The checker lays them over the project file for that set only.
+An object in that file replaces only the keys that it names.
+The values of your project file do not change a set.
+
+`valid/` in a set holds the chain of one packet: the packet file and the verdict of each gate.
+The checker checks each payload alone.
+It compares each verdict with the packet file of the set.
+It compares the verdicts with each other, as `--payload` does.
+
+`invalid/` in a set holds payloads with one defect.
+An invalid payload takes the place of the valid payload of the same gate.
+The chain must then have an error.
+Thus a set can show a rule that needs two payloads.
+
+### Set `chain`
+
+The set `chain` is the full chain of one packet.
+The packet locks its tests. Its project values set `policy.locked_tests` true.
+Each agent declares a model family. The project values set `policy.model_independence` true.
+One family signs the gates. One family writes the plan and the tests. One family writes the code.
+The coder runs on the owner machine with an engine in `hosts.local_engines`.
+The packet defers one item of the example ledger.
+The project values set `policy.packet_limits`. The plan is in those limits.
+
+| Invalid file | The defect |
+|---|---|
+| `gate1-pass-scope-differs-from-the-packet` | The Gate 1 PASS lists a file that the packet file does not list |
+| `gate1-pass-without-the-tests-block` | PASS that names `test_paths` and has no `tests` block |
+| `gate1-judge-has-the-family-of-the-planner` | The author of the Gate 1 verdict has the model family of the planner |
+| `gate1-test-author-has-the-family-of-the-coder` | The test author has the model family of the coder |
+| `gate1-judge-is-the-test-author` | The author of the Gate 1 verdict wrote the tests |
+| `gate2-coder-is-the-planner` | The coder of Gate 2 is the planner of Gate 1, and Gate 1 did not permit it |
+| `gate2-coder-without-a-model-family` | The coder declares no model family while `policy.model_independence` is true |
+| `gate2-local-engine-claims-cloud-runtime` | An engine in `hosts.local_engines` with runtime CLOUD |
+| `gate2-judge-has-the-family-of-the-coder` | The author of the Gate 2 verdict has the model family of the coder |
+| `gate2-coder-is-the-test-author` | The coder of Gate 2 wrote the locked tests |
+| `gate3-judge-has-the-family-of-the-coder` | The author of the Gate 3 verdict has the model family of the coder |
+| `gate3-green-run-has-another-tests-hash` | The tests hash of the green run is not the hash of the red run |
+| `gate3-tests-hash-differs-from-gate1` | Gate 3 approves a tests hash that Gate 1 did not record |
+| `gate3-approval-without-the-tests-hash` | Approval of a packet with locked tests and no tests hash |
+| `gate3-red-run-is-not-the-gate1-red-run` | The red run of Gate 3 is on another commit than the red run of Gate 1 |
+| `packet-test-path-outside-allowed-files` | A test path is not in `allowed_files` |
+| `packet-above-the-file-limit` | `allowed_files` has more entries than `policy.packet_limits.max_files` |
+| `packet-ready-without-test-paths` | READY packet with no `test_paths` while `policy.locked_tests` is true |
+| `gate3-head-differs-from-gate2` | Gate 3 judges a head SHA that Gate 2 did not judge |
+| `gate3-qa-worker-is-the-coder` | The QA worker of Gate 3 is the coder of Gate 2 |

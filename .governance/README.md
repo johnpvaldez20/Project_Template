@@ -26,7 +26,7 @@ A template has no language, no pin file, no scanner, no report, and no forbidden
 
 | Field | Placeholder | Meaning |
 |---|---|---|
-| `schema_version` | `2.0.0` | Schema set version. It equals the constant in `common.schema.json`. Bump both when an old valid payload becomes invalid. |
+| `schema_version` | `2.1.0` | Schema set version. It equals the last version in the `schema_version` list of `common.schema.json`. A payload can name an older version in that list. |
 | `project.name` | `PROJECT-NAME` | Short name. The checker does not compare prose to this field. |
 | `project.full_name` | `Replace with the full project name` | Display name. |
 | `project.version` | `0.0.0` | Version string. The checker does not read it. |
@@ -50,7 +50,7 @@ A template has no language, no pin file, no scanner, no report, and no forbidden
 |---|---|
 | `scope.allowed_top_level` | Top-level names that may exist in the repository. A file that Git ignores does not count. |
 | `scope.protected_path_patterns` | Paths that need `gatekeeper_packet` true, or a gatekeeper or owner worker on a verdict. The patterns must cover the gate documents, the schemas, the examples, the workflows, the project file, `CODEOWNERS`, and `tools/gatecheck/`. |
-| `scope.amendment_path_patterns` | Packet files. A worker may name only its own packet file. |
+| `scope.amendment_path_patterns` | Packet files and the ledger of deferred work. A worker may name only its own packet file. |
 | `verification.command_prefixes` | Allowed starts of a verification command. |
 | `lane.local_only_requires` | Capabilities that force lane runtime `LOCAL`. |
 
@@ -61,6 +61,7 @@ A template has no language, no pin file, no scanner, no report, and no forbidden
 | `hosts.local_kinds` | Host kinds allowed when runtime is `LOCAL`. |
 | `hosts.cloud_kinds` | Host kinds allowed when runtime is `CLOUD`. |
 | `hosts.ci_kinds` | Host kinds allowed when runtime is `GITHUB_ACTIONS`. |
+| `hosts.local_engines` | Optional. Engines that run only on the owner machine. An agent that names one of them in `model.engine` must have runtime `LOCAL`. |
 | `ci.workflow_file` | Workflow file name under `.github/workflows/`. |
 | `ci.job_name` | Required status check name. The workflow job and the ruleset file use this name. |
 | `ci.required_checks` | Step names that a Gate 3 approval must include. |
@@ -82,9 +83,15 @@ The `--evidence` option reads the two reports. Add it as a check when the projec
 | `policy.max_cyclomatic_complexity` | Gate 2 PASS fails above this number. |
 | `policy.coverage_floor_percent` | Gate 3 approval fails below this number unless a waiver is granted. The `--evidence` check uses the same number. |
 | `policy.forbidden_constructs` | Text that the project forbids. Each entry has `id`, `pattern`, `paths`, and `reason`. `extensions` is optional. The checker fails on each line that matches. |
+| `policy.packet_limits` | Optional. `max_files` and `max_changed_lines` for one packet. `null` is no limit. The `scope` check counts the files and the lines outside `test_paths`. A packet with a granted `size_waiver` is exempt. |
+| `policy.model_independence` | Optional. `true` applies the rule that no model family judges its own work. Each agent of a verdict that is not a human then declares `model.family`. The rules are in `GOVERNANCE_LINUS.md` section 3. |
+| `policy.locked_tests` | Optional. `true` requires `test_paths` on each READY packet and on each Gate 1 PASS. It also requires the tests hash on each Gate 3 approval. The workflow must then run the `scope` step before the test step. |
 | `gatekeeper.persona_id` | Id of the gatekeeper persona in the contract. |
 | `gatekeeper.agent_id_pattern` | Regular expression for the `agent_id` of a GATEKEEPER. |
 | `owner.agent_id_pattern` | Regular expression for the `agent_id` of an OWNER. |
+
+A field that this page calls optional can be absent. Its policy is then off.
+The examples in `docs/governance/examples/` do not follow the optional fields of your project file.
 
 An example of a forbidden construct:
 
@@ -104,6 +111,7 @@ An example of a forbidden construct:
 | `architecture.document` | Human architecture page. Keep it aligned with the fixtures. |
 | `architecture.use_case_catalog` | JSON list of use cases. The schema is `use-cases.schema.json`. |
 | `architecture.state_machines` | JSON list of machines. The schema is `state-machines.schema.json`. |
+| `architecture.deferred_ledger` | Optional. JSON list of deferred work. The schema is `deferred.schema.json`. The path must match `scope.amendment_path_patterns` or a protected pattern. |
 | `architecture.change_paths` | Files that require `architecture_change` true and worker role `OWNER`. |
 | `architecture.layers` | Map from layer name to directory paths. Allowed files must match the packet layer. A layer can have more than one path, for example its test directory. |
 | `architecture.layer_exempt_prefixes` | Paths that are not in a layer. An entry that ends with `/` is a directory. Any other entry is one file. The import rules do not apply to these paths. |

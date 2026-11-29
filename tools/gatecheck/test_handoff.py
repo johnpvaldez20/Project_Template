@@ -33,6 +33,13 @@ PLAN_KEYS = (
     "architecture_change",
 )
 BRANCH = "pkt/PKT-0001-item-record"
+OWNER = {
+    "agent_id": "owner-example",
+    "role": "OWNER",
+    "runtime": "LOCAL",
+    "host": {"kind": "OWNER_MACHINE", "name": "owner-host"},
+    "model": {"provider": "HUMAN", "name": "owner"},
+}
 
 
 class ReadPayloadTest(unittest.TestCase):
@@ -183,6 +190,18 @@ class PacketComparisonTest(HandoffCase):
         repo_fixture.edit_json(self.root, "docs/design/packets/PKT-0001.json", block)
         self.assert_payload_fails("Gate 1 PASS on a packet file that is not READY", self.gate1())
 
+    def test_gate1_must_state_the_size_waiver_of_the_packet(self):
+        waiver = {"granted": True, "reason": "The files are one record and cannot merge alone."}
+        repo_fixture.edit_json(
+            self.root,
+            "docs/design/packets/PKT-0001.json",
+            lambda packet: packet.update(size_waiver=waiver),
+        )
+        self.assert_payload_fails("Gate 1 size_waiver differs from the packet file", self.gate1())
+        payload = self.gate1()
+        payload["size_waiver"] = dict(waiver)
+        self.assertTrue(self.check(payload).is_clean())
+
     def test_gate1_reject_is_not_compared(self):
         payload = self.gate1()
         payload["verdict"] = "REJECT"
@@ -279,6 +298,49 @@ class ChainTest(HandoffCase):
         gate2["overseer_critique"] = "The diff changes the format of lines that the plan does not name."
         self.assert_payload_fails("Gate 3 MERGE_APPROVED needs a Gate 2 PASS", gate2, self.gate3())
 
+    def test_planner_does_not_code_its_plan(self):
+        gate1 = self.gate1()
+        self.assert_payload_fails(
+            "The planner does not code that plan", gate1, self.coded_by_planner(gate1)
+        )
+
+    def test_gate1_can_let_the_planner_code(self):
+        gate1 = self.gate1()
+        gate1["planner_may_code"] = {
+            "allowed": True,
+            "reason": "The change is one line and no other coder is free.",
+        }
+        report = self.check(gate1, self.coded_by_planner(gate1))
+        self.assertTrue(report.is_clean(), str(report))
+
+    def test_permission_that_is_not_allowed_does_not_count(self):
+        gate1 = self.gate1()
+        gate1["planner_may_code"] = {
+            "allowed": False,
+            "reason": "The gatekeeper did not give the permission.",
+        }
+        self.assert_payload_fails(
+            "The planner does not code that plan", gate1, self.coded_by_planner(gate1)
+        )
+
+    def test_planner_permission_needs_a_reason(self):
+        gate1 = self.gate1()
+        gate1["planner_may_code"] = {"allowed": True, "reason": "Short."}
+        self.assert_payload_fails("$/planner_may_code/reason: shorter than 30", gate1)
+
+    def test_gatekeeper_packet_has_one_agent_that_plans_and_codes(self):
+        gate1, gate2 = self.gate1(), self.gate2()
+        for payload in (gate1, gate2):
+            payload["provenance"]["worker"] = copy.deepcopy(payload["provenance"]["author"])
+            payload["provenance"]["author"] = copy.deepcopy(OWNER)
+        report = self.check(gate1, gate2)
+        self.assertTrue(report.is_clean(), str(report))
+
+    def coded_by_planner(self, gate1: dict) -> dict:
+        gate2 = self.gate2()
+        gate2["provenance"]["worker"]["agent_id"] = gate1["provenance"]["worker"]["agent_id"]
+        return gate2
+
     def test_one_payload_for_each_gate(self):
         self.assert_payload_fails("two G2_CODING payloads", self.gate2(), self.gate2())
 
@@ -286,6 +348,164 @@ class ChainTest(HandoffCase):
         gate3 = self.gate3()
         gate3["github"]["branch"] = "pkt/PKT-0001-other-branch"
         self.assert_payload_fails("the payloads name different branches", self.gate2(), gate3)
+
+
+TESTS_HASH = "0f1e2d3c4b5a6978" * 4
+OTHER_HASH = "f0e1d2c3b4a59687" * 4
+
+
+class LockedChainTest(HandoffCase):
+    """The packet names test_paths. Gate 3 approves the tests that Gate 1 judged."""
+
+    def setUp(self) -> None:
+        super().setUp()
+
+        def lock(packet):
+            packet["subsystem_scope"]["allowed_files"].append("src/domain/tests/")
+            packet["verification_plan"]["test_paths"] = ["src/domain/tests/"]
+
+        self.packet = repo_fixture.edit_json(self.root, "docs/design/packets/PKT-0001.json", lock)
+
+    def gate1(self) -> dict:
+        payload = super().gate1()
+        author = copy.deepcopy(payload["provenance"]["worker"])
+        author.update(agent_id="local-qa-01", role="QA")
+        red = self.gate3_runs(self.real("gate3-merge-approved"))["red_run"]
+        payload["tests"] = {"hash": TESTS_HASH, "red_run": red, "author": author}
+        return payload
+
+    def gate2(self) -> dict:
+        payload = super().gate2()
+        payload["diff_hygiene"]["files_modified"].append("src/domain/tests/item_test.md")
+        return payload
+
+    def gate3(self) -> dict:
+        payload = super().gate3()
+        for run in ("red_run", "green_run"):
+            self.gate3_runs(payload)[run]["tests_hash"] = TESTS_HASH
+        return payload
+
+    @staticmethod
+    def gate3_runs(payload: dict) -> dict:
+        return payload["test_integrity_audit"]["regression_test"]
+
+    def test_locked_chain_agrees(self):
+        report = self.check(self.gate1(), self.gate2(), self.gate3())
+        self.assertTrue(report.is_clean(), str(report))
+
+    def test_gate1_test_paths_must_equal_the_packet(self):
+        payload = self.gate1()
+        payload["verification_plan"]["test_paths"] = ["src/domain/tests/item_test.md"]
+        self.assert_payload_fails("Gate 1 test_paths differs from the packet file", payload)
+
+    def test_gate3_hash_must_be_the_gate1_hash(self):
+        gate3 = self.gate3()
+        for run in ("red_run", "green_run"):
+            self.gate3_runs(gate3)[run]["tests_hash"] = OTHER_HASH
+        self.assert_payload_fails(
+            "Gate 3 tests_hash differs from the Gate 1 tests hash", self.gate1(), self.gate2(), gate3
+        )
+
+    def test_gate3_red_run_must_be_the_gate1_red_run(self):
+        gate3 = self.gate3()
+        self.gate3_runs(gate3)["red_run"]["head_sha"] = "b" * 40
+        self.assert_payload_fails(
+            "Gate 3 red_run is not the red run that Gate 1 recorded", self.gate1(), gate3
+        )
+
+    def test_approval_of_a_locked_packet_needs_the_hash(self):
+        self.assert_payload_fails(
+            "the packet names test_paths but the Gate 3 payload records no tests_hash",
+            HandoffCase.gate3(self),
+        )
+
+    def test_coder_does_not_write_the_locked_tests(self):
+        gate1, gate2 = self.gate1(), self.gate2()
+        gate2["provenance"]["worker"]["agent_id"] = gate1["tests"]["author"]["agent_id"]
+        self.assert_payload_fails("The coder does not write the locked tests", gate1, gate2)
+
+    def test_gatekeeper_packet_has_one_agent_for_the_tests_and_the_code(self):
+        gate1, gate2 = self.gate1(), self.gate2()
+        for payload in (gate1, gate2):
+            payload["provenance"]["worker"] = copy.deepcopy(payload["provenance"]["author"])
+            payload["provenance"]["author"] = copy.deepcopy(OWNER)
+        gate1["tests"]["author"] = copy.deepcopy(gate1["provenance"]["worker"])
+        report = self.check(gate1, gate2)
+        self.assertTrue(report.is_clean(), str(report))
+
+
+def model(letter: str) -> dict:
+    return {"provider": "OTHER", "name": f"model-{letter}", "family": f"vendor-{letter}/model-{letter}"}
+
+
+class IndependentChainTest(LockedChainTest):
+    """policy.model_independence is true. The gatekeeper of the examples is a human."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        repo_fixture.edit_json(
+            self.root,
+            ".governance/project.json",
+            lambda project: project["policy"].update(model_independence=True),
+        )
+
+    def gate1(self) -> dict:
+        payload = super().gate1()
+        payload["provenance"]["worker"]["model"] = model("b")
+        payload["tests"]["author"]["model"] = model("b")
+        return payload
+
+    def gate2(self) -> dict:
+        payload = super().gate2()
+        payload["provenance"]["worker"]["model"] = model("c")
+        return payload
+
+    def gate3(self) -> dict:
+        payload = super().gate3()
+        payload["provenance"]["worker"]["model"] = model("b")
+        return payload
+
+    def test_chain_with_a_family_for_each_job_agrees(self):
+        report = self.check(self.gate1(), self.gate2(), self.gate3())
+        self.assertTrue(report.is_clean(), str(report))
+
+    def test_gate3_judge_must_not_have_the_family_of_the_coder(self):
+        gate3 = self.gate3()
+        gate3["provenance"]["author"]["model"] = model("c")
+        self.assert_payload_fails(
+            "the Gate 3 author has the model family of the coder (vendor-c/model-c)",
+            self.gate2(),
+            gate3,
+        )
+
+    def test_test_author_must_not_have_the_family_of_the_coder(self):
+        gate1 = self.gate1()
+        gate1["tests"]["author"]["model"] = model("c")
+        self.assert_payload_fails(
+            "the test author has the model family of the coder (vendor-c/model-c)",
+            gate1,
+            self.gate2(),
+        )
+
+    def test_gatekeeper_packet_has_one_family_for_the_tests_and_the_code(self):
+        gate1, gate2 = self.gate1(), self.gate2()
+        for payload in (gate1, gate2):
+            payload["provenance"]["worker"] = copy.deepcopy(payload["provenance"]["author"])
+            payload["provenance"]["worker"]["model"] = model("a")
+            payload["provenance"]["author"] = copy.deepcopy(OWNER)
+        gate1["tests"]["author"] = copy.deepcopy(gate1["provenance"]["worker"])
+        report = self.check(gate1, gate2)
+        self.assertTrue(report.is_clean(), str(report))
+
+
+class UnlockedChainTest(HandoffCase):
+    def test_hash_needs_test_paths_in_the_packet(self):
+        gate3 = self.gate3()
+        for run in ("red_run", "green_run"):
+            gate3["test_integrity_audit"]["regression_test"][run]["tests_hash"] = TESTS_HASH
+        self.assert_payload_fails(
+            "the Gate 3 payload records a tests hash but the packet names no test_paths", gate3
+        )
 
 
 if __name__ == "__main__":

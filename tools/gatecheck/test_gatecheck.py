@@ -357,9 +357,206 @@ class AdoptionTest(repo_fixture.RepoCopyCase):
         repo_fixture.edit_json(self.root, "docs/design/packets/PKT-0001.json", packet)
         self.assert_clean()
 
+    def test_project_can_lock_its_tests(self):
+        def lock(packet):
+            packet["subsystem_scope"]["allowed_files"].append("src/domain/tests/")
+            packet["verification_plan"]["test_paths"] = ["src/domain/tests/"]
+
+        repo_fixture.edit_json(self.root, "docs/design/packets/PKT-0001.json", lock)
+        repo_fixture.edit_json(
+            self.root,
+            ".governance/project.json",
+            lambda project: project["policy"].update(locked_tests=True),
+        )
+        self.assert_clean()
+
+    def test_locked_tests_policy_applies_to_the_packets_of_the_project(self):
+        repo_fixture.edit_json(
+            self.root,
+            ".governance/project.json",
+            lambda project: project["policy"].update(locked_tests=True),
+        )
+        failures = self.failures()
+        self.assertEqual(len(failures), 1, failures)
+        self.assertIn("PKT-0001.json: policy.locked_tests requires", failures[0])
+
     def test_examples_need_their_architecture_file(self):
         (self.root / "docs/governance/examples/architecture.json").unlink()
         self.assert_fails_with("missing docs/governance/examples/architecture.json")
+
+
+class ExampleSetTest(repo_fixture.RepoCopyCase):
+    """A set has its own project values and the full chain of one packet."""
+
+    SET = "docs/governance/examples/chain"
+
+    def test_set_of_this_repository_is_checked(self):
+        report = gatecheck.run(self.root)
+        self.assertTrue(report.is_clean(), str(report))
+        self.assertIn(f"the payloads of {self.SET}/valid agree", report.passed)
+        self.assertIn(f"{self.SET}/valid/gate1-pass.json validates", report.passed)
+
+    def test_valid_payload_of_a_set_is_compared_with_the_other_gates(self):
+        coder = repo_fixture.read_json(self.root, f"{self.SET}/valid/gate2-pass.json")
+        repo_fixture.edit_json(
+            self.root,
+            f"{self.SET}/valid/gate3-merge-approved.json",
+            lambda payload: payload["provenance"]["worker"].update(
+                agent_id=coder["provenance"]["worker"]["agent_id"]
+            ),
+        )
+        self.assert_fails_with("The coder does not QA that packet")
+
+    def test_valid_payload_of_a_set_is_compared_with_the_packet(self):
+        repo_fixture.edit_json(
+            self.root,
+            f"{self.SET}/valid/packet.json",
+            lambda packet: packet["subsystem_scope"]["allowed_files"].append("src/domain/more.md"),
+        )
+        self.assert_fails_with("gate1-pass.json: Gate 1 allowed_files differs from the packet file")
+
+    def test_invalid_payload_of_a_set_must_be_rejected(self):
+        payload = repo_fixture.read_json(self.root, f"{self.SET}/valid/gate2-pass.json")
+        repo_fixture.write_json(self.root, f"{self.SET}/invalid/gate2-with-no-defect.json", payload)
+        self._add_row("gate2-with-no-defect")
+        self.assert_fails_with("gate2-with-no-defect.json was accepted but must be rejected")
+
+    def test_invalid_payload_of_a_set_needs_a_row(self):
+        payload = repo_fixture.read_json(self.root, f"{self.SET}/valid/gate2-pass.json")
+        payload["verdict"] = "MAYBE"
+        repo_fixture.write_json(self.root, f"{self.SET}/invalid/gate2-unknown-verdict.json", payload)
+        self.assert_fails_with("gate2-unknown-verdict.json has no row")
+
+    def test_set_values_must_match_the_project_schema(self):
+        repo_fixture.write_json(self.root, f"{self.SET}/project-values.json", {"policy": {"other": 1}})
+        self.assert_fails_with(f"{self.SET}/project-values.json: $/policy: additional property other")
+
+    def test_set_needs_a_valid_payload(self):
+        for path in (self.root / self.SET / "valid").glob("*.json"):
+            path.unlink()
+        self.assert_fails_with(f"no payloads found in {self.SET}/valid")
+
+    def test_directory_without_project_values_is_not_a_set(self):
+        (self.root / self.SET / "project-values.json").unlink()
+        report = gatecheck.run(self.root)
+        self.assertFalse(any(self.SET in line for line in report.passed), str(report))
+
+    def test_set_values_replace_one_key_and_keep_the_others(self):
+        project = {"policy": {"a": 1, "b": 2}, "ci": {"job_name": "gate"}}
+        merged = projectfile.overlay(project, {"policy": {"b": 3}, "extra": True})
+        self.assertEqual(merged["policy"], {"a": 1, "b": 3})
+        self.assertEqual(merged["ci"], {"job_name": "gate"})
+        self.assertTrue(merged["extra"])
+        self.assertEqual(project["policy"], {"a": 1, "b": 2})
+
+    def _add_row(self, stem: str) -> None:
+        index = self.root / "docs/governance/examples/README.md"
+        index.write_text(index.read_text(encoding="utf-8") + f"- `{stem}`\n", encoding="utf-8")
+
+
+class DeferredLedgerTest(repo_fixture.RepoCopyCase):
+    """Work that a plan left out stays in the ledger until a packet file takes its id."""
+
+    LEDGER = "docs/design/deferred.json"
+    PACKET = "docs/design/packets/PKT-0001.json"
+    ITEM = {
+        "id": "PKT-0002",
+        "title": "Export the item list to a file",
+        "reason": "The export needs a second layer and is not necessary for the record.",
+        "unblock": "The packet for the item record is merged and its test is green.",
+    }
+
+    def record(self, **changes) -> None:
+        item = dict(self.ITEM, **changes)
+        repo_fixture.edit_json(self.root, self.LEDGER, lambda ledger: ledger["deferred"].append(item))
+
+    def defer(self, *ids: str) -> None:
+        repo_fixture.edit_json(
+            self.root, self.PACKET, lambda packet: packet.update(deferred_items=list(ids))
+        )
+
+    def test_ledger_of_the_template_is_checked(self):
+        report = gatecheck.run(self.root)
+        self.assertIn(f"{self.LEDGER} is a correct ledger of deferred work (0 items)", report.passed)
+
+    def test_packet_can_defer_an_item_of_the_ledger(self):
+        self.record()
+        self.defer("PKT-0002")
+        self.assert_clean()
+
+    def test_packet_cannot_defer_an_item_that_is_not_recorded(self):
+        self.defer("PKT-0002")
+        self.assert_fails_with("deferred item PKT-0002 is not in the ledger and is not a packet file")
+
+    def test_deferred_item_can_be_a_packet_file(self):
+        packet = repo_fixture.read_json(self.root, self.PACKET)
+        packet["packet_id"] = "PKT-0002"
+        packet["subsystem_scope"]["depends_on_packets"] = ["PKT-0001"]
+        repo_fixture.write_json(self.root, "docs/design/packets/PKT-0002.json", packet)
+        self.defer("PKT-0002")
+        self.assert_clean()
+
+    def test_packet_cannot_defer_itself(self):
+        self.defer("PKT-0001")
+        self.assert_fails_with("deferred item PKT-0001 is the packet itself")
+
+    def test_item_of_the_ledger_must_not_be_a_packet_file(self):
+        self.record(id="PKT-0001")
+        self.assert_fails_with("deferred item PKT-0001 is also a packet file")
+
+    def test_item_must_not_be_in_the_ledger_twice(self):
+        self.record()
+        self.record()
+        self.assert_fails_with("deferred item PKT-0002 is in the ledger twice")
+
+    def test_item_needs_the_criteria_that_unblock_it(self):
+        self.record()
+        repo_fixture.edit_json(self.root, self.LEDGER, lambda ledger: ledger["deferred"][0].pop("unblock"))
+        self.assert_fails_with(f"{self.LEDGER}: $/deferred/0: missing required property unblock")
+
+    def test_item_must_cite_a_known_use_case(self):
+        self.record(use_cases=["UC-99"])
+        self.assert_fails_with("deferred item PKT-0002 cites the unknown use case UC-99")
+
+    def test_item_of_the_ledger_covers_its_use_case(self):
+        def second_use_case(catalog):
+            catalog["use_cases"].append(
+                dict(catalog["use_cases"][0], id="UC-02", constraint_test="item_list_is_exported")
+            )
+
+        repo_fixture.edit_json(self.root, "docs/design/fixtures/use-cases.json", second_use_case)
+        self.assert_fails_with("use case UC-02 is not cited by a packet")
+        self.record(use_cases=["UC-02"])
+        self.assert_clean()
+
+    def test_missing_ledger_file_fails(self):
+        (self.root / self.LEDGER).unlink()
+        self.assert_fails_with(f"missing deferred ledger {self.LEDGER}")
+
+    def test_project_without_a_ledger_passes(self):
+        repo_fixture.edit_json(
+            self.root,
+            ".governance/project.json",
+            lambda project: project["architecture"].pop("deferred_ledger"),
+        )
+        (self.root / self.LEDGER).unlink()
+        self.assert_clean()
+
+    def test_ledger_must_be_an_amendment_path(self):
+        repo_fixture.edit_json(
+            self.root,
+            ".governance/project.json",
+            lambda project: project["scope"].update(amendment_path_patterns=["^docs/design/packets/"]),
+        )
+        self.assert_fails_with("architecture.deferred_ledger must match scope.amendment_path_patterns")
+
+    def test_worker_packet_cannot_change_the_ledger(self):
+        repo_fixture.edit_json(
+            self.root,
+            self.PACKET,
+            lambda packet: packet["subsystem_scope"]["allowed_files"].append(self.LEDGER),
+        )
+        self.assert_fails_with(f"packet amendment path {self.LEDGER} requires gatekeeper_packet true")
 
 
 class ProjectFileTest(repo_fixture.RepoCopyCase):
@@ -376,6 +573,26 @@ class ProjectFileTest(repo_fixture.RepoCopyCase):
     def test_coverage_floor_must_be_a_number(self):
         self._edit(lambda project: project["policy"].update(coverage_floor_percent="85"))
         self.assert_fails_with("policy/coverage_floor_percent: expected type number")
+
+    def test_packet_limit_is_a_positive_number_or_null(self):
+        self._edit(
+            lambda project: project["policy"].update(
+                packet_limits={"max_files": 0, "max_changed_lines": None}
+            )
+        )
+        self.assert_fails_with("policy/packet_limits/max_files: anyOf failed")
+
+    def test_packet_limits_name_the_two_limits(self):
+        self._edit(lambda project: project["policy"].update(packet_limits={"max_files": 3}))
+        self.assert_fails_with("policy/packet_limits: missing required property max_changed_lines")
+
+    def test_local_engine_name_is_upper_case(self):
+        self._edit(lambda project: project["hosts"].update(local_engines=["llama"]))
+        self.assert_fails_with("hosts/local_engines/0: does not match pattern")
+
+    def test_local_engine_list_is_optional(self):
+        self._edit(lambda project: project["hosts"].pop("local_engines"))
+        self.assert_clean()
 
     def test_pattern_that_does_not_compile_fails(self):
         self._edit(lambda project: project["scope"]["protected_path_patterns"].append("("))
@@ -419,7 +636,11 @@ class ProjectFileTest(repo_fixture.RepoCopyCase):
 
     def test_schema_version_must_match_the_schema(self):
         self._edit(lambda project: project.update(schema_version="9.9.9"))
-        self.assert_fails_with("schema_version 9.9.9 is not the schema constant")
+        self.assert_fails_with("schema_version 9.9.9 is not the current schema version")
+
+    def test_project_file_names_the_last_version_in_the_list(self):
+        self._edit(lambda project: project.update(schema_version="2.0.0"))
+        self.assert_fails_with("schema_version 2.0.0 is not the current schema version 2.1.0")
 
     def test_pin_file_is_a_protected_path(self):
         project = repo_fixture.read_json(self.root, self.CONFIG)

@@ -25,7 +25,7 @@
     "schema_version": {
       "type": "string",
       "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
-      "description": "Schema set version. It must equal the provenance.schema_version constant in common.schema.json."
+      "description": "Schema set version. It must equal the last version in the schema_version list of common.schema.json."
     },
     "project": {
       "type": "object",
@@ -124,7 +124,13 @@
       "properties": {
         "local_kinds": { "$ref": "#/$defs/host_kinds" },
         "cloud_kinds": { "$ref": "#/$defs/host_kinds" },
-        "ci_kinds": { "$ref": "#/$defs/host_kinds" }
+        "ci_kinds": { "$ref": "#/$defs/host_kinds" },
+        "local_engines": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/engine" },
+          "description": "Optional. Engines that run only on the owner machine. An agent that names one of them in model.engine must have runtime LOCAL."
+        }
       }
     },
     "ci": {
@@ -197,6 +203,30 @@
           "type": "array",
           "items": { "$ref": "#/$defs/forbidden_construct" },
           "description": "Text that the project forbids. The gate checker reads each file under the paths and fails on a match."
+        },
+        "packet_limits": {
+          "type": "object",
+          "required": ["max_files", "max_changed_lines"],
+          "additionalProperties": false,
+          "description": "Optional. Size limits for one packet. null is no limit. A packet with a granted size_waiver is exempt.",
+          "properties": {
+            "max_files": {
+              "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }],
+              "description": "The most entries in allowed_files of a final plan. Also the most files that a packet branch modifies outside test_paths."
+            },
+            "max_changed_lines": {
+              "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }],
+              "description": "The most lines that a packet branch adds and removes outside test_paths."
+            }
+          }
+        },
+        "model_independence": {
+          "type": "boolean",
+          "description": "Optional. true applies the rule that no model family judges its own work. Each agent of a verdict that is not a human then declares model.family."
+        },
+        "locked_tests": {
+          "type": "boolean",
+          "description": "Optional. true requires test_paths on each READY packet and on each Gate 1 PASS. It also requires the tests hash on each Gate 3 approval."
         }
       }
     },
@@ -236,6 +266,10 @@
         "document": { "$ref": "common.schema.json#/$defs/scope_path" },
         "use_case_catalog": { "$ref": "common.schema.json#/$defs/scope_path" },
         "state_machines": { "$ref": "common.schema.json#/$defs/scope_path" },
+        "deferred_ledger": {
+          "$ref": "common.schema.json#/$defs/scope_path",
+          "description": "Optional. The ledger of deferred work. The schema is deferred.schema.json. The path must match scope.amendment_path_patterns or a protected pattern."
+        },
         "change_paths": {
           "type": "array",
           "minItems": 1,

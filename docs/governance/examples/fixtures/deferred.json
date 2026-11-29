@@ -1,0 +1,10 @@
+{
+  "deferred": [
+    {
+      "id": "{{packet:0042}}",
+      "title": "Export the item list to a file",
+      "reason": "The export needs a second layer and is not necessary for the record.",
+      "unblock": "The packet for the item record is merged and its test is green."
+    }
+  ]
+}

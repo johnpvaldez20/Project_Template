@@ -12,6 +12,7 @@ A gatekeeper copies these lines. A gatekeeper does not estimate them.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import re
@@ -87,7 +88,7 @@ def _measure(
     for path in changed:
         found.fact(f"modified {path}" + (" (protected)" if path in protected else ""))
     found.fact(f"touches_protected_paths {'true' if protected else 'false'}")
-    _check_branch(found, root, project, branch, merge_base, changed, protected)
+    _check_branch(found, root, project, branch, (merge_base, head), changed, protected)
 
 
 def _default_base(env: Mapping[str, str]) -> str:
@@ -122,10 +123,12 @@ def _check_branch(
     root: Path,
     project: dict,
     branch: str,
-    merge_base: str,
+    commits: tuple[str, str],
     changed: list[str],
     protected: list[str],
 ) -> None:
+    """Apply the packet rules to the diff from the merge base to the head."""
+    merge_base = commits[0]
     packet_id = _packet_id(branch, project)
     if packet_id is None and branch.startswith("pkt/"):
         found.error(
@@ -143,7 +146,9 @@ def _check_branch(
     if packet is None:
         return
     _check_scope(found, project, packet_id, packet, changed, protected)
-    _check_planned_tests(found, root, packet_id, packet)
+    locked = _locked_files(found, root, packet_id, packet)
+    _check_planned_tests(found, root, packet_id, packet, locked)
+    _check_size(found, root, project, packet_id, packet, commits)
 
 
 def _packet_id(branch: str, project: dict) -> str | None:
@@ -205,31 +210,122 @@ def _check_scope(
         found.fact(f"each modified file is in the allowed_files of {packet_id}")
 
 
+def _check_size(
+    found: Findings,
+    root: Path,
+    project: dict,
+    packet_id: str,
+    packet: dict,
+    commits: tuple[str, str],
+) -> None:
+    """Measure the files and the changed lines outside test_paths. Apply the limits.
+
+    Gate 1 judged the locked tests. They are not in the count.
+    """
+    locked = payloadrules.locked_paths(packet)
+    sizes = [
+        lines
+        for path, lines in _changed_lines(root, *commits)
+        if not any(payloadrules.path_covers(entry, path) for entry in locked)
+    ]
+    found.fact(f"lines_changed {sum(sizes)}")
+    if payloadrules.size_is_waived(packet):
+        found.fact(f"size_waiver is granted for {packet_id}. The size limits do not apply.")
+        return
+    measured = (
+        ("max_files", len(sizes), "files are modified"),
+        ("max_changed_lines", sum(sizes), "lines are changed"),
+    )
+    for name, value, text in measured:
+        limit = payloadrules.packet_limit(project, name)
+        if limit is not None and value > limit:
+            found.error(
+                f"PACKET_TOO_LARGE: {value} {text} outside test_paths. The limit is {limit}. "
+                "Split the packet, or let the gatekeeper record size_waiver in the packet file."
+            )
+
+
+def _changed_lines(root: Path, merge_base: str, head: str) -> list[tuple[str, int]]:
+    """Return each changed file with its count of added and removed lines."""
+    text = _git(root, "diff", "--numstat", "--no-renames", "-z", merge_base, head, strip=False)
+    rows: list[tuple[str, int]] = []
+    for row in text.split("\0"):
+        fields = row.split("\t", 2)
+        if len(fields) == 3:
+            counts = [int(item) if item.isdigit() else 0 for item in fields[:2]]
+            rows.append((fields[2], sum(counts)))
+    return rows
+
+
 def _architecture_paths(changed: list[str], project: dict) -> list[str]:
     prefixes = project["architecture"]["change_paths"]
     return [path for path in changed if any(_under(path, prefix) for prefix in prefixes)]
 
 
-def _check_planned_tests(found: Findings, root: Path, packet_id: str, packet: dict) -> None:
-    """Each test that the plan names must be in the tree by name."""
+def _locked_files(found: Findings, root: Path, packet_id: str, packet: dict) -> list[str] | None:
+    """Print one hash of the locked tests of the head commit.
+
+    Return the paths of those files. Return None when the packet names no test_paths.
+    The hash reads the commit, not the work tree. It changes when a file under
+    test_paths changes its text, its name, or its mode.
+    """
+    paths = payloadrules.locked_paths(packet)
+    if not paths:
+        found.fact(f"packet {packet_id} names no test_paths. Its tests are not locked.")
+        return None
+    entries = _tree_entries(root, paths)
+    found.fact(f"test_files {len(entries)}")
+    if not entries:
+        found.error(
+            f"LOCKED_TESTS_MISSING: no file is under the test_paths of {packet_id}. "
+            "Push the red tests before the code."
+        )
+        return []
+    listing = "".join(f"{mode} {blob}\t{path}\n" for path, mode, blob in entries)
+    found.fact(f"tests_hash {hashlib.sha256(listing.encode('utf-8')).hexdigest()}")
+    return [path for path, _mode, _blob in entries]
+
+
+def _tree_entries(root: Path, paths: list[str]) -> list[tuple[str, str, str]]:
+    """Return the path, the mode, and the blob id of each file under the paths at HEAD."""
+    text = _git(root, "ls-tree", "-r", "-z", "HEAD", "--", *paths, strip=False)
+    entries: set[tuple[str, str, str]] = set()
+    for row in text.split("\0"):
+        head, _tab, path = row.partition("\t")
+        fields = head.split(" ")
+        if path and len(fields) == 3 and fields[1] == "blob":
+            entries.add((path, fields[0], fields[2]))
+    return sorted(entries)
+
+
+def _check_planned_tests(
+    found: Findings, root: Path, packet_id: str, packet: dict, locked: list[str] | None
+) -> None:
+    """Each test that the plan names must be in the tree by name.
+
+    When the tests are locked, the name must be in a file under test_paths.
+    """
     names = sorted(payloadrules.regression_test_names(packet))
     if not names:
         return
-    text = "\n".join(_tree_text(root))
+    where = "product file" if locked is None else "file under test_paths"
+    text = "\n".join(_tree_text(root, locked))
     missing = [name for name in names if not _has_word(text, name)]
     for name in missing:
         found.error(
             f"REGRESSION_TEST_MISSING: the plan of {packet_id} names {name}, "
-            "but no product file contains that name"
+            f"but no {where} contains that name"
         )
     if not missing:
-        found.fact(f"each of the {len(names)} planned regression tests is in the tree")
+        place = "tree" if locked is None else "locked tests"
+        found.fact(f"each of the {len(names)} planned regression tests is in the {place}")
 
 
-def _tree_text(root: Path) -> list[str]:
+def _tree_text(root: Path, only: list[str] | None = None) -> list[str]:
+    """Return the text of each product file, or of each listed file."""
     texts: list[str] = []
-    for relative in repofiles.list_files(root):
-        if relative.startswith(NOT_PRODUCT_PREFIXES):
+    for relative in repofiles.list_files(root) if only is None else only:
+        if only is None and relative.startswith(NOT_PRODUCT_PREFIXES):
             continue
         try:
             texts.append((root / relative).read_text(encoding="utf-8"))

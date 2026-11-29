@@ -9,10 +9,20 @@
       "pattern": "^[A-Z][A-Z0-9]*-[0-9]{4,}$",
       "description": "Work packet id. The prefix comes from the project config. The gate checker rejects a different prefix."
     },
+    "schema_version": {
+      "type": "string",
+      "enum": ["2.0.0", "2.1.0"],
+      "description": "The schema set that a payload was written for. The last value is the current version. The project file names the current version. An old payload keeps its version and stays valid."
+    },
     "sha40": {
       "type": "string",
       "pattern": "^[0-9a-f]{40}$",
       "description": "Full 40-character lowercase git commit SHA."
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "description": "A SHA-256 value in lower-case hex. The pull request check prints the tests hash in this form."
     },
     "repository": {
       "type": "string",
@@ -43,6 +53,16 @@
       "type": "string",
       "enum": ["ANTHROPIC", "OPENAI", "GOOGLE", "XAI", "CURSOR", "OLLAMA", "HUMAN", "OTHER"]
     },
+    "engine": {
+      "type": "string",
+      "pattern": "^[A-Z][A-Z0-9_]*$",
+      "description": "The program that runs the model. It is not the maker of the model. The project file lists each engine that runs only on the owner machine."
+    },
+    "model_family": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)?$",
+      "description": "The family of a model, in lower case. Two models of one family have the same training. Two settings of one model are one family. The agent declares the family. The checker cannot prove it. Use the name of the maker alone when the rule must compare makers."
+    },
     "agent": {
       "type": "object",
       "required": ["agent_id", "role", "runtime", "host", "model"],
@@ -72,6 +92,8 @@
           "properties": {
             "provider": { "$ref": "#/$defs/model_provider" },
             "name": { "type": "string", "minLength": 1 },
+            "family": { "$ref": "#/$defs/model_family" },
+            "engine": { "$ref": "#/$defs/engine" },
             "settings": {
               "type": "object",
               "additionalProperties": true,
@@ -128,7 +150,7 @@
       "required": ["schema_version", "produced_at", "author", "worker"],
       "additionalProperties": false,
       "properties": {
-        "schema_version": { "type": "string", "const": "2.0.0" },
+        "schema_version": { "$ref": "#/$defs/schema_version" },
         "produced_at": { "type": "string", "format": "date-time" },
         "author": { "$ref": "#/$defs/agent" },
         "worker": { "$ref": "#/$defs/agent" }
@@ -195,6 +217,28 @@
       "type": "string",
       "minLength": 3,
       "description": "A verification command. The project config lists the allowed prefixes."
+    },
+    "test_paths": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/scope_path" },
+      "description": "The files of the locked tests. An entry that ends with / is a directory. Each entry is in allowed_files. The test author pushes these files before the code. The pull request check prints one hash of them."
+    },
+    "ci_run": {
+      "type": "object",
+      "description": "One CI run on one commit.",
+      "required": ["head_sha", "command", "exit_code", "run_url"],
+      "additionalProperties": false,
+      "properties": {
+        "head_sha": { "$ref": "#/$defs/sha40" },
+        "command": { "$ref": "#/$defs/command" },
+        "exit_code": { "type": "integer" },
+        "run_url": {
+          "type": "string",
+          "pattern": "^https://github\\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/actions/runs/[0-9]+$"
+        }
+      }
     },
     "definition": {
       "type": "object",

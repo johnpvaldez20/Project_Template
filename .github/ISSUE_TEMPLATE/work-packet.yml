@@ -114,6 +114,13 @@ body:
       description: Commands and each regression test with its assertion. Include each constraint test, each transition test, and each forbidden-transition test. A test name must be in the tree as it is written here.
     validations:
       required: true
+  - type: textarea
+    id: test_paths
+    attributes:
+      label: Test paths
+      description: The files of the locked tests. Each path is in the allowed files. The test author pushes them before Gate 1. Leave empty when the tests are not locked.
+      placeholder: |
+        src/domain/tests/
   - type: dropdown
     id: lane
     attributes:

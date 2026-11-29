@@ -32,4 +32,5 @@ Move a closed item from this list into a decision section above.
 - [ ] Confirm the layer directories.
 - [ ] Confirm the import map in `architecture.import_rules`.
 - [ ] Choose the worker account and the gatekeeper account.
+- [ ] Decide the optional policies: locked tests, model independence, and packet limits.
 - [ ] Do the host steps in `docs/governance/OWNER_SETUP.md`.

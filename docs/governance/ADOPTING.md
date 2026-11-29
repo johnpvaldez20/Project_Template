@@ -60,6 +60,7 @@ You choose the SPDX id. Put the text in `LICENSES/`.
 3. List packet-amendment patterns in `scope.amendment_path_patterns`.
 4. List command prefixes in `verification.command_prefixes`.
 5. List local-only lane capabilities in `lane.local_only_requires`.
+   List each engine that runs only on the owner machine in `hosts.local_engines`.
 6. Set `ci.job_name` to the required check name.
 7. Put that same name on the workflow job and in `.github/rulesets/main.json`.
 8. Set `ci.required_checks` and `ci.check_commands`.
@@ -97,6 +98,38 @@ It fails when the coverage is below `policy.coverage_floor_percent`.
 The coverage report can be Cobertura XML, JaCoCo XML, or LCOV.
 The template cannot turn the network off for you. That step depends on the stack.
 
+## Lock the tests
+
+A packet can name `verification_plan.test_paths`. Those files are the locked tests.
+The coder cannot change a locked test without a change of the tests hash.
+
+1. Put each test path in `allowed_files` of the packet.
+2. Let the test author push the tests to the packet branch before Gate 1.
+3. Copy `tests_hash` from the `scope` check of that CI run into the Gate 1 verdict.
+4. Let the coder push the code to the same branch.
+5. Copy `tests_hash` from the `scope` check of the green run into the Gate 3 verdict.
+6. Keep the `scope` step before each test step in the workflow.
+7. Set `policy.locked_tests` true to require `test_paths` on each READY packet.
+
+Gate 3 approves only when the hash of the green run equals the hash of the red run.
+The test author is not the coder. The test author is not the author of the Gate 1 verdict.
+The example set `docs/governance/examples/chain/` shows each payload.
+
+## Set the model rule
+
+An agent can declare `model.family` in its provenance, for example `vendor-a/model-a`.
+Write the family in lower case. Use one name for each setting of one model.
+
+1. Decide which model family does each job: plan, tests, code, and each gate.
+2. Make sure that no family judges its own work. The rules are in `GOVERNANCE_LINUS.md` section 3.
+3. Set `policy.model_independence` true.
+
+For a packet with locked tests, two families are sufficient.
+One family does Gate 1 and the code.
+The other family then writes the plan and the tests, and does Gate 2 and Gate 3.
+A human gatekeeper satisfies the rule for the gates that the human signs.
+The checker compares the declared text. It cannot prove which model ran.
+
 ## Set the forbidden constructs
 
 `policy.forbidden_constructs` is empty in the template.
@@ -133,6 +166,28 @@ Change that list when you rename a layer.
 The examples in `docs/governance/examples/` have their own catalog.
 Your catalog does not change them. Do not edit them for your product.
 
+## Set the packet limits
+
+1. Set `policy.packet_limits.max_files` to the most files of one packet, or `null`.
+2. Set `policy.packet_limits.max_changed_lines` to the most changed lines of one packet, or `null`.
+3. Split a plan that is above a limit. Record the part that waits in the ledger of deferred work.
+4. When a plan cannot be split, let the gatekeeper record `size_waiver` in the packet file.
+
+The gate checker counts the entries in `allowed_files` of each READY packet.
+The `scope` check counts the modified files and the changed lines of a packet branch.
+The files under `test_paths` are not in that count.
+
+## Record the deferred work
+
+1. Keep `architecture.deferred_ledger` as `docs/design/deferred.json`, or remove the key.
+2. Keep the pattern for that file in `scope.amendment_path_patterns`.
+3. When a plan leaves work out, add one item to the ledger. Give it the next packet id.
+4. List that id in `deferred_items` of the packet that left the work out.
+5. Cite a use case on the item when no packet cites that use case yet.
+6. Remove the item when you file the packet with that id.
+
+A Gate 1 REJECT can propose the cut in `scope_decision`. The planner makes the change.
+
 ## Set the import rules
 
 1. Read the default map in `architecture.import_rules.allowed`.
@@ -165,6 +220,16 @@ A packet that edits a file of another packet names that packet in `depends_on_pa
 The owner does the steps in `OWNER_SETUP.md`.
 Those steps import the ruleset, create the labels, and limit the workflows.
 The checker cannot do them. The checker cannot see if they are done.
+
+## Move a project from 2.0.0 to 2.1.0
+
+1. Copy `docs/governance/`, `tools/gatecheck/`, and the `.github/` templates from the template.
+2. Set `schema_version` to `2.1.0` in `.governance/project.json`.
+3. Run the gate checker. An old packet file and an old verdict stay valid.
+4. Add each optional field that you want. The field notes are in `.governance/README.md`.
+5. Put the `scope` step before each test step in the workflow before you lock the tests.
+
+Each field of 2.1.0 is optional. A policy that the project file does not set is off.
 
 ## Packet ids in examples
 

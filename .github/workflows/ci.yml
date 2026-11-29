@@ -37,13 +37,15 @@ jobs:
       - name: gatecheck
         run: python3 tools/gatecheck/gatecheck.py
 
-      - name: test
-        run: python3 -m unittest discover -s tools/gatecheck -v
-
       - name: spdx
         run: python3 tools/gatecheck/gatecheck.py --spdx-only
 
-      # Head SHA, fresh base, packet scope, protected paths, and planned tests.
+      # Head SHA, fresh base, packet scope, protected paths, planned tests, and tests hash.
+      # Keep this step before each test step. A step that fails stops the job.
+      # The tests fail in the red run. That run must print the tests hash.
       - name: scope
         if: github.event_name == 'pull_request'
         run: python3 tools/gatecheck/gatecheck.py --pr
+
+      - name: test
+        run: python3 -m unittest discover -s tools/gatecheck -v

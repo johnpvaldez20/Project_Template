@@ -20,6 +20,7 @@ WORKFLOWS_DIR = ".github/workflows/"
 PRODUCT_CI_PATHS = (WORKFLOWS_DIR, ".github/dependabot.yml")
 RULESET_PATH = ".github/rulesets/main.json"
 ISSUE_FORM = ".github/ISSUE_TEMPLATE/work-packet.yml"
+PR_CHECK = "gatecheck.py --pr"
 REQUIRED_RULES = (
     "deletion",
     "non_fast_forward",
@@ -116,7 +117,8 @@ def workflow_errors(root: Path, files: list[str], project: dict) -> list[str] | 
     name = WORKFLOWS_DIR + project["ci"]["workflow_file"]
     if name not in files:
         return [f"missing {name}"]
-    errors = _ci_workflow_errors(_yaml_code(_read_text(root / name)), project)
+    code = _yaml_code(_read_text(root / name))
+    errors = _ci_workflow_errors(code, project) + _step_order_errors(code, project)
     for path in files:
         if path.startswith(WORKFLOWS_DIR) and path.endswith((".yml", ".yaml")):
             code = _yaml_code(_read_text(root / path))
@@ -152,6 +154,27 @@ def _ci_workflow_errors(code: str, project: dict) -> list[str]:
     if not re.search(r"fetch-depth:\s*0\b", code):
         errors.append("workflow checkout needs fetch-depth: 0 for the pull request check")
     return errors
+
+
+def _step_order_errors(code: str, project: dict) -> list[str]:
+    """With locked tests, the pull request check runs before the test check.
+
+    A step that fails stops the job. The tests fail in the red run.
+    That run must print the tests hash.
+    """
+    if project["policy"].get("locked_tests") is not True:
+        return []
+    commands = project["ci"]["check_commands"]
+    test = commands.get(project["ci"]["test_check"], "")
+    scope = [command for command in commands.values() if command.endswith(PR_CHECK)]
+    if not scope or test not in code or scope[0] not in code:
+        return []
+    if code.index(scope[0]) < code.index(test):
+        return []
+    return [
+        "the pull request check must run before the test check. "
+        "The red run must print the tests hash."
+    ]
 
 
 def _hardening_errors(code: str) -> list[str]:

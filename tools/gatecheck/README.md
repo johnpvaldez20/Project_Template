@@ -34,6 +34,7 @@ The CI job name is `ci.job_name` in the project file.
 | `gatecheck.py --pr` | Check the commits between the base branch and `HEAD`. |
 | `gatecheck.py --evidence` | Check the test report and the coverage report in `ci.evidence`. |
 | `gatecheck.py --spdx-only` | Check the SPDX headers only. |
+| `gatecheck.py --stats FILE` | Count the verdicts in saved payload files. |
 
 A report line starts with `ok`, `info`, or `FAIL`.
 An `info` line is a measured fact. Copy it into a verdict.
@@ -53,6 +54,22 @@ It compares each payload with the packet file in `docs/design/packets/`.
 It compares the payloads of one packet with each other.
 A real payload contains no `{{` token.
 
+## Count the verdicts
+
+Save the comments of an issue or of a pull request in a file with the host CLI.
+The file can hold the verdicts of many packets.
+
+```text
+python3 tools/gatecheck/gatecheck.py --stats issue-12.txt pull-14.txt
+```
+
+The command prints the count of each verdict at each gate.
+It prints one line for each gate, worker role, and model family.
+That line gives the count of verdicts and the count that did not pass.
+It prints the count of reverts that a Gate 3 verdict ordered.
+Use the numbers to decide which model family does which job.
+The command does not check a payload. `--payload` does that.
+
 ## Check a pull request
 
 ```text
@@ -68,6 +85,10 @@ On a `pkt/<id>-<slug>` branch, it reads the packet file from the base commit.
 It fails on a file outside `allowed_files`.
 It fails on a protected path without a gatekeeper packet.
 It fails when a planned regression test is not in the tree.
+For a packet with `test_paths`, it prints `tests_hash`: one hash of the locked tests on the head commit.
+It then fails when no file is under those paths.
+It prints `lines_changed`: the lines that the branch adds and removes outside `test_paths`.
+It fails when the branch is above a limit of `policy.packet_limits` and the packet has no `size_waiver`.
 
 ## What it checks
 
@@ -75,6 +96,7 @@ It fails when a planned regression test is not in the tree.
 2. The project file matches `project.schema.json` and the rules in `projectfile.py`.
 3. Valid examples and packet files match the schema for their `gate` value.
 4. Invalid examples fail the schema or a project rule. Each one has a row in the examples page.
+   An example set has its own project values. The payloads of its chain agree with each other.
 5. Packet ids match file names and the configured prefix.
 6. Dependencies exist and do not cycle.
 7. Scopes overlap only when one packet depends on the other.
@@ -91,6 +113,15 @@ It fails when a planned regression test is not in the tree.
 18. Each source file in a layer follows `architecture.import_rules`.
 19. The tree has no forbidden construct from the project file.
 20. The tree has no environment file and no text with the shape of a secret.
+21. The coder is not the planner, unless the Gate 1 verdict permits it.
+22. A packet with `test_paths` has locked tests. Each test path is in `allowed_files`.
+23. A Gate 3 approval has the tests hash of the red run, and the hash that Gate 1 recorded.
+24. The test author is not the coder. The test author is not the author of the Gate 1 verdict.
+25. With `policy.model_independence`, no model family judges its own work.
+26. An engine in `hosts.local_engines` has runtime `LOCAL`.
+27. The ledger of deferred work matches its schema. An item is not also a packet file.
+28. Each deferred item of a packet is in the ledger, or it is a packet file.
+29. A final plan and a packet branch are in the limits of `policy.packet_limits`, or the packet has a `size_waiver`.
 
 ## Modules
 
@@ -101,6 +132,8 @@ It fails when a planned regression test is not in the tree.
 | `importscan.py` | Parsers that read the imports of one source file. |
 | `payloadrules.py` | Rules on a packet or a gate payload that a schema cannot state. |
 | `handoff.py` | Payloads in files. Comparison with the packet and with each other. |
+| `deferred.py` | The ledger of deferred work. |
+| `stats.py` | The count of verdicts in saved payloads. |
 | `evidence.py` | The pull request check and the report check. |
 | `projectfile.py` | Rules on the project file that a schema cannot state. |
 | `treecheck.py` | Headers, owners, workflows, ruleset, constructs, and secrets. |
@@ -127,6 +160,9 @@ The `python` parser finds each static import and each dynamic import with a lite
 It does not find an import with a computed name.
 The `regex` parser finds only the imports that its patterns describe.
 The reviewer checks the rest. The list is in `GOVERNANCE_LINUS.md` section 16.
+
+The checker reads a payload. It cannot prove which model wrote the work.
+It compares the model family that each agent declares.
 
 The checker reads a payload. It cannot see which host account posted the payload.
 The gatekeeper checks the account. The host rules are in `docs/governance/OWNER_SETUP.md`.

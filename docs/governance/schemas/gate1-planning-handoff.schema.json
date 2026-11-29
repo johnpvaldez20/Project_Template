@@ -138,7 +138,8 @@
             }
           }
         },
-        "deterministic": { "type": "boolean" }
+        "deterministic": { "type": "boolean" },
+        "test_paths": { "$ref": "common.schema.json#/$defs/test_paths" }
       }
     },
     "abstraction_audit": {
@@ -174,13 +175,74 @@
       "uniqueItems": true,
       "items": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]*$" }
     },
-    "architecture_change": { "type": "boolean" }
+    "architecture_change": { "type": "boolean" },
+    "size_waiver": {
+      "type": "object",
+      "required": ["granted", "reason"],
+      "additionalProperties": false,
+      "description": "The gatekeeper lets this packet be larger than policy.packet_limits. The packet file and the Gate 1 PASS state the same waiver.",
+      "properties": {
+        "granted": { "type": "boolean" },
+        "reason": { "type": "string", "minLength": 30 }
+      }
+    },
+    "scope_decision": {
+      "type": "object",
+      "required": ["keep", "defer"],
+      "additionalProperties": false,
+      "description": "A proposal to cut the plan. Only a REJECT has it. The planner then changes the packet file and records each deferred item in the ledger. The gatekeeper does not write the plan.",
+      "properties": {
+        "keep": { "type": "string", "minLength": 20 },
+        "defer": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["title", "reason", "unblock"],
+            "additionalProperties": false,
+            "properties": {
+              "title": { "type": "string", "minLength": 8, "maxLength": 100 },
+              "reason": { "type": "string", "minLength": 20 },
+              "unblock": { "type": "string", "minLength": 20 }
+            }
+          }
+        }
+      }
+    },
+    "tests": {
+      "type": "object",
+      "required": ["hash", "red_run", "author"],
+      "additionalProperties": false,
+      "description": "The locked tests that Gate 1 judged. A PASS that names test_paths has this block. Copy the hash and the red run from the scope check of the CI run on the test commit. Gate 3 approves only this hash.",
+      "properties": {
+        "hash": { "$ref": "common.schema.json#/$defs/sha256" },
+        "red_run": {
+          "$ref": "common.schema.json#/$defs/ci_run",
+          "properties": { "exit_code": { "not": { "const": 0 } } }
+        },
+        "author": {
+          "$ref": "common.schema.json#/$defs/agent",
+          "description": "The agent that wrote the tests. It is not the author of this verdict. It is not the coder."
+        }
+      }
+    },
+    "planner_may_code": {
+      "type": "object",
+      "required": ["allowed", "reason"],
+      "additionalProperties": false,
+      "description": "The gatekeeper lets the planner code this plan. Without it, the Gate 2 worker is not the Gate 1 worker. The checker applies the rule when it gets the two payloads together.",
+      "properties": {
+        "allowed": { "type": "boolean" },
+        "reason": { "type": "string", "minLength": 30 }
+      }
+    }
   },
   "allOf": [
     {
       "if": { "properties": { "verdict": { "const": "PASS" } }, "required": ["verdict"] },
       "then": {
         "required": ["use_cases", "layer"],
+        "not": { "required": ["scope_decision"] },
         "properties": {
           "use_cases": { "minItems": 1 },
           "subsystem_scope": {
