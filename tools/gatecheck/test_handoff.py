@@ -498,6 +498,97 @@ class IndependentChainTest(LockedChainTest):
         self.assertTrue(report.is_clean(), str(report))
 
 
+class FleetChainTest(HandoffCase):
+    """The lane of the coder must be a lane that can take the packet."""
+
+    FLEET = {
+        "gates": {"G1": "vendor-a/model-a", "G2": "vendor-b/model-b", "G3": "vendor-c/model-c"},
+        "lanes": [
+            {
+                "id": "cloud-lane-01",
+                "runtime": "CLOUD",
+                "host_kind": "CURSOR_CLOUD",
+                "family": "vendor-d/model-d",
+                "provides": [],
+            },
+            {
+                "id": "local-lane-01",
+                "runtime": "LOCAL",
+                "host_kind": "OWNER_MACHINE",
+                "family": "vendor-e/model-e",
+                "provides": ["DISPLAY"],
+            },
+        ],
+    }
+
+    def setUp(self) -> None:
+        super().setUp()
+
+        def seats(project):
+            project["fleet"] = self.FLEET
+            project["policy"]["model_independence"] = True
+
+        repo_fixture.edit_json(self.root, ".governance/project.json", seats)
+
+    def gate1(self) -> dict:
+        payload = super().gate1()
+        payload["provenance"]["author"]["model"] = model("a")
+        payload["provenance"]["worker"]["model"] = model("b")
+        return payload
+
+    def gate2(self) -> dict:
+        payload = super().gate2()
+        payload["provenance"]["author"]["model"] = model("b")
+        payload["provenance"]["worker"]["model"] = model("d")
+        return payload
+
+    def gate3(self) -> dict:
+        payload = super().gate3()
+        payload["provenance"]["author"]["model"] = model("c")
+        payload["provenance"]["worker"]["model"] = model("b")
+        payload["merge"]["merged_by"]["model"] = model("c")
+        return payload
+
+    def need_display(self) -> None:
+        def lane(packet):
+            packet["lane"] = {
+                "runtime": "LOCAL",
+                "reason": "The owner must look at the window on the owner machine.",
+                "requires": ["DISPLAY"],
+            }
+
+        self.packet = repo_fixture.edit_json(self.root, "docs/design/packets/PKT-0001.json", lane)
+
+    def on_local_lane(self, gate2: dict) -> dict:
+        worker = gate2["provenance"]["worker"]
+        worker.update(runtime="LOCAL", model=model("e"))
+        worker["host"]["kind"] = "OWNER_MACHINE"
+        return gate2
+
+    def test_chain_of_a_fleet_agrees(self):
+        report = self.check(self.gate1(), self.gate2(), self.gate3())
+        self.assertTrue(report.is_clean(), str(report))
+
+    def test_lane_of_the_coder_must_take_the_packet(self):
+        self.need_display()
+        self.assert_payload_fails(
+            "the lane of the coder (cloud-lane-01) cannot take this packet", self.gate2()
+        )
+
+    def test_lane_that_provides_the_capability_passes(self):
+        self.need_display()
+        report = self.check(self.on_local_lane(self.gate2()))
+        self.assertTrue(report.is_clean(), str(report))
+
+    def test_packet_for_either_runtime_can_go_to_each_lane(self):
+        def either(packet):
+            packet["lane"]["runtime"] = "EITHER"
+
+        repo_fixture.edit_json(self.root, "docs/design/packets/PKT-0001.json", either)
+        self.assertTrue(self.check(self.gate2()).is_clean())
+        self.assertTrue(self.check(self.on_local_lane(self.gate2())).is_clean())
+
+
 class UnlockedChainTest(HandoffCase):
     def test_hash_needs_test_paths_in_the_packet(self):
         gate3 = self.gate3()

@@ -35,6 +35,7 @@ The CI job name is `ci.job_name` in the project file.
 | `gatecheck.py --evidence` | Check the test report and the coverage report in `ci.evidence`. |
 | `gatecheck.py --spdx-only` | Check the SPDX headers only. |
 | `gatecheck.py --stats FILE` | Count the verdicts in saved payload files. |
+| `router.py` | Print the lane for each packet that is ready. For a project with a fleet. |
 
 A report line starts with `ok`, `info`, or `FAIL`.
 An `info` line is a measured fact. Copy it into a verdict.
@@ -69,6 +70,35 @@ That line gives the count of verdicts and the count that did not pass.
 It prints the count of reverts that a Gate 3 verdict ordered.
 Use the numbers to decide which model family does which job.
 The command does not check a payload. `--payload` does that.
+
+## Give packets to lanes
+
+A project with a `fleet` block has coder lanes. The router gives each ready packet to a lane.
+
+```text
+python3 tools/gatecheck/router.py
+python3 tools/gatecheck/router.py --issues issues.json
+python3 tools/gatecheck/router.py --choose PKT-0007=cloud-lane-01 --apply
+```
+
+The router reads the READY packet files and the issues of the host.
+Without `--issues`, it calls the host CLI. With `--issues`, it reads a file with this output:
+
+```text
+gh issue list --state all --limit 1000 --json number,title,state,labels
+```
+
+A packet is ready when its issue is open and has the label `gate-1:pass`.
+Each packet in `depends_on_packets` must have a closed issue with the label `gate-3:merge-approved`.
+The line `assign` names the first lane in `fleet.lanes` that can take the packet and has no packet.
+The line `wait` gives the reason that a packet does not start.
+The line `stop` is a failure: no lane can take the packet.
+`--choose` takes another lane for one packet. The script refuses a lane that it does not permit.
+`--apply` writes the label `lane:<lane id>` on the issue.
+The label `gate-2:move-lane` sends a packet to a later lane in the list.
+
+The router keeps no state. Each decision is a label on an issue.
+The router gives no verdict and does not merge.
 
 ## Check a pull request
 
@@ -122,6 +152,10 @@ It fails when the branch is above a limit of `policy.packet_limits` and the pack
 27. The ledger of deferred work matches its schema. An item is not also a packet file.
 28. Each deferred item of a packet is in the ledger, or it is a packet file.
 29. A final plan and a packet branch are in the limits of `policy.packet_limits`, or the packet has a `size_waiver`.
+30. With a fleet, the three gates have three model families. No coder lane has the family of a gate.
+31. With a fleet, the author of a verdict has the family of its gate, or the author is the owner.
+32. With a fleet, the coder agrees with one lane, and that lane can take the packet.
+33. With `policy.gate2_round_limit`, a Gate 2 reject at the limit moves the packet or returns it to Gate 1.
 
 ## Modules
 
@@ -134,6 +168,7 @@ It fails when the branch is above a limit of `policy.packet_limits` and the pack
 | `handoff.py` | Payloads in files. Comparison with the packet and with each other. |
 | `deferred.py` | The ledger of deferred work. |
 | `stats.py` | The count of verdicts in saved payloads. |
+| `router.py` | The lane for each packet that is ready. |
 | `evidence.py` | The pull request check and the report check. |
 | `projectfile.py` | Rules on the project file that a schema cannot state. |
 | `treecheck.py` | Headers, owners, workflows, ruleset, constructs, and secrets. |

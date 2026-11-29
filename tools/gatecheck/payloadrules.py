@@ -22,6 +22,8 @@ import projectfile
 VERDICT_GATES = ("G1_PLANNING", "G2_CODING", "G3_QA_MERGE")
 PRIVILEGED_ROLES = {"GATEKEEPER": "gatekeeper", "OWNER": "owner"}
 TEST_COUNTERS = ("total_tests", "failed_tests", "ignored_tests")
+SEATS = {"G1_PLANNING": "G1", "G2_CODING": "G2", "G3_QA_MERGE": "G3"}
+ESCALATIONS = ("MOVE_LANE", "RETURN_TO_GATE1")
 
 
 def extra_errors(payload: dict, project: dict, root: Path | None = None) -> list[str]:
@@ -35,6 +37,7 @@ def extra_errors(payload: dict, project: dict, root: Path | None = None) -> list
     errors.extend(_locked_plan_errors(payload, project))
     errors.extend(_family_errors(payload, project))
     errors.extend(_size_errors(payload, project))
+    errors.extend(_seat_errors(payload, project))
     if payload.get("gate") == "G2_CODING":
         errors.extend(_gate2_errors(payload, project))
     if payload.get("gate") == "G3_QA_MERGE":
@@ -108,6 +111,27 @@ def model_family(agent: dict) -> str | None:
     if is_human(agent) or not isinstance(family, str):
         return None
     return family
+
+
+def lanes_of(agent: dict, fleet: dict) -> list[dict]:
+    """Return the fleet lanes that agree with an agent: runtime, host kind, and model family."""
+    kind = _dict(agent.get("host")).get("kind")
+    return [
+        lane
+        for lane in fleet["lanes"]
+        if lane["runtime"] == agent.get("runtime")
+        and lane["host_kind"] == kind
+        and lane["family"] == model_family(agent)
+    ]
+
+
+def lane_permits(lane: dict, wanted: dict) -> bool:
+    """True when a fleet lane can take a packet that has this lane block."""
+    runtime = wanted.get("runtime")
+    if runtime in ("LOCAL", "CLOUD") and lane["runtime"] != runtime:
+        return False
+    needs = {item for item in _strings(wanted.get("requires")) if item != "NONE"}
+    return needs <= set(lane["provides"])
 
 
 def regression_test_names(payload: dict) -> set[str]:
@@ -273,6 +297,33 @@ def _family_errors(payload: dict, project: dict) -> list[str]:
     return errors
 
 
+def _seat_errors(payload: dict, project: dict) -> list[str]:
+    """With a fleet, the author of a verdict has the model family of its gate.
+
+    The owner can sign in place of a gate. A coder agrees with one lane of the fleet.
+    """
+    fleet = project.get("fleet")
+    gate = payload.get("gate")
+    if fleet is None or gate not in SEATS:
+        return []
+    agents = _named_agents(payload)
+    author = agents.get("author", {})
+    seat = fleet["gates"][SEATS[gate]]
+    errors: list[str] = []
+    if author.get("role") != "OWNER" and model_family(author) != seat:
+        errors.append(
+            f"the author of this verdict must have the model family {seat}. "
+            "fleet.gates gives that gate to that family. Only the owner can sign in its place."
+        )
+    worker = agents.get("worker", {})
+    if gate == "G2_CODING" and worker.get("role") == "CODER" and not lanes_of(worker, fleet):
+        errors.append(
+            "the Gate 2 worker agrees with no lane in fleet.lanes. "
+            "A coder has the runtime, the host kind, and the model family of one lane."
+        )
+    return errors
+
+
 def _judged_agents(payload: dict) -> tuple[str, ...]:
     """Return the agents whose work the author of this verdict judges.
 
@@ -432,6 +483,7 @@ def _amendment_blocked(path: str, payload: dict, project: dict) -> bool:
 def _gate2_errors(payload: dict, project: dict) -> list[str]:
     hygiene = _dict(payload.get("diff_hygiene"))
     errors = _diff_errors(hygiene, project)
+    errors.extend(_round_errors(payload, project))
     if payload.get("verdict") != "PASS":
         return errors
     complexity = _dict(payload.get("taste_metrics")).get("max_cyclomatic_complexity")
@@ -442,6 +494,26 @@ def _gate2_errors(payload: dict, project: dict) -> list[str]:
     if _is_int(added) and added != 0:
         errors.append("PASS records forbidden constructs")
     return errors
+
+
+def _round_errors(payload: dict, project: dict) -> list[str]:
+    """At the round limit, a reject moves the packet to another lane or returns it to Gate 1.
+
+    The gatekeeper makes that decision. A counter alone does not move a packet.
+    """
+    limit = project["policy"].get("gate2_round_limit")
+    if not _is_int(limit) or payload.get("verdict") != "REJECT_AND_REVERT":
+        return []
+    review_round = payload.get("review_round")
+    if not _is_int(review_round):
+        return ["policy.gate2_round_limit needs review_round on a Gate 2 REJECT_AND_REVERT"]
+    if review_round >= limit and payload.get("next_step") not in ESCALATIONS:
+        return [
+            f"review_round {review_round} is at policy.gate2_round_limit {limit}. "
+            "Set next_step to MOVE_LANE or RETURN_TO_GATE1. "
+            "A stronger coder does not repair a plan that is wrong."
+        ]
+    return []
 
 
 def _diff_errors(hygiene: dict, project: dict) -> list[str]:

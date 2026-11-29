@@ -33,4 +33,5 @@ Move a closed item from this list into a decision section above.
 - [ ] Confirm the import map in `architecture.import_rules`.
 - [ ] Choose the worker account and the gatekeeper account.
 - [ ] Decide the optional policies: locked tests, model independence, and packet limits.
+- [ ] Decide if the project has a fleet. Record the model family of each gate and of each lane.
 - [ ] Do the host steps in `docs/governance/OWNER_SETUP.md`.

@@ -63,7 +63,7 @@ def load_packet(root: Path, packet_id: Any) -> dict | None:
         return None
 
 
-def packet_errors(payload: dict, packet: dict | None) -> list[str]:
+def packet_errors(payload: dict, packet: dict | None, project: dict) -> list[str]:
     """Compare one verdict with the packet file that CI reads."""
     gate = payload.get("gate")
     if gate not in GATE_ORDER:
@@ -75,8 +75,26 @@ def packet_errors(payload: dict, packet: dict | None) -> list[str]:
     if gate == "G1_PLANNING":
         return _gate1_packet_errors(payload, packet)
     if gate == "G2_CODING":
-        return _gate2_packet_errors(payload, packet)
+        return _gate2_packet_errors(payload, packet) + _lane_errors(payload, packet, project)
     return _gate3_packet_errors(payload, packet)
+
+
+def _lane_errors(payload: dict, packet: dict, project: dict) -> list[str]:
+    """With a fleet, the lane of the coder is a lane that can take the packet."""
+    fleet = project.get("fleet")
+    worker = _worker(payload)
+    if fleet is None or worker.get("role") != "CODER":
+        return []
+    lanes = payloadrules.lanes_of(worker, fleet)
+    wanted = _dict(packet.get("lane"))
+    if not lanes or any(payloadrules.lane_permits(lane, wanted) for lane in lanes):
+        return []
+    names = ", ".join(lane["id"] for lane in lanes)
+    runtime, requires = wanted.get("runtime"), wanted.get("requires")
+    return [
+        f"the lane of the coder ({names}) cannot take this packet. "
+        f"The packet lane has runtime {runtime} and requires {requires}."
+    ]
 
 
 def _gate1_packet_errors(payload: dict, packet: dict) -> list[str]:

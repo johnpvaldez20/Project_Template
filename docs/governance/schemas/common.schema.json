@@ -11,7 +11,7 @@
     },
     "schema_version": {
       "type": "string",
-      "enum": ["2.0.0", "2.1.0"],
+      "enum": ["2.0.0", "2.1.0", "2.1.1"],
       "description": "The schema set that a payload was written for. The last value is the current version. The project file names the current version. An old payload keeps its version and stays valid."
     },
     "sha40": {

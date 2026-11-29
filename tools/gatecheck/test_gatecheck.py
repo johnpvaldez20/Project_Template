@@ -6,6 +6,7 @@
 Run: python3 -m unittest discover -s tools/gatecheck -v
 """
 
+import copy
 import json
 import subprocess
 import tempfile
@@ -559,6 +560,91 @@ class DeferredLedgerTest(repo_fixture.RepoCopyCase):
         self.assert_fails_with(f"packet amendment path {self.LEDGER} requires gatekeeper_packet true")
 
 
+FLEET = {
+    "gates": {"G1": "vendor-a/model-a", "G2": "vendor-b/model-b", "G3": "vendor-c/model-c"},
+    "lanes": [
+        {
+            "id": "cloud-lane-01",
+            "runtime": "CLOUD",
+            "host_kind": "CURSOR_CLOUD",
+            "family": "vendor-d/model-d",
+            "provides": [],
+        },
+        {
+            "id": "local-lane-01",
+            "runtime": "LOCAL",
+            "host_kind": "OWNER_MACHINE",
+            "family": "vendor-e/model-e",
+            "provides": ["DISPLAY"],
+        },
+    ],
+    "router": {"runtime": "LOCAL", "family": "vendor-e/model-e"},
+}
+
+
+class FleetProjectTest(repo_fixture.RepoCopyCase):
+    """The fleet block names one model family for each gate, and the coder lanes."""
+
+    def set_fleet(self, change=None, independence: bool = True) -> None:
+        fleet = copy.deepcopy(FLEET)
+        if change is not None:
+            change(fleet)
+
+        def apply(project):
+            project["fleet"] = fleet
+            project["policy"]["model_independence"] = independence
+
+        repo_fixture.edit_json(self.root, ".governance/project.json", apply)
+
+    def test_project_can_name_a_fleet(self):
+        self.set_fleet()
+        self.assert_clean()
+
+    def test_project_without_a_fleet_is_clean(self):
+        project = repo_fixture.read_json(self.root, ".governance/project.json")
+        self.assertNotIn("fleet", project)
+        self.assert_clean()
+
+    def test_two_gates_must_not_have_one_family(self):
+        self.set_fleet(lambda fleet: fleet["gates"].update(G3="vendor-a/model-a"))
+        self.assert_fails_with("fleet.gates needs three different model families")
+
+    def test_lane_must_not_have_the_family_of_a_gate(self):
+        self.set_fleet(lambda fleet: fleet["lanes"][0].update(family="vendor-b/model-b"))
+        self.assert_fails_with(
+            "fleet lane cloud-lane-01 has the model family of a gate (vendor-b/model-b). "
+            "A gate model writes no product code."
+        )
+
+    def test_fleet_needs_the_model_independence_policy(self):
+        self.set_fleet(independence=False)
+        self.assert_fails_with("fleet needs policy.model_independence true")
+
+    def test_lane_ids_are_unique(self):
+        self.set_fleet(lambda fleet: fleet["lanes"].append(dict(fleet["lanes"][0], family="vendor-f/model-f")))
+        self.assert_fails_with("fleet lane cloud-lane-01 is in the list twice")
+
+    def test_lane_id_names_its_runtime(self):
+        self.set_fleet(lambda fleet: fleet["lanes"][0].update(id="local-lane-09"))
+        self.assert_fails_with("fleet lane local-lane-09 has runtime CLOUD. Its id must start with cloud-")
+
+    def test_lane_host_kind_must_match_its_runtime(self):
+        self.set_fleet(lambda fleet: fleet["lanes"][0].update(host_kind="OWNER_MACHINE"))
+        self.assert_fails_with("fleet lane cloud-lane-01 host kind OWNER_MACHINE does not match runtime CLOUD")
+
+    def test_cloud_lane_cannot_provide_a_local_only_capability(self):
+        self.set_fleet(lambda fleet: fleet["lanes"][0].update(provides=["DISPLAY"]))
+        self.assert_fails_with("fleet lane cloud-lane-01 is not LOCAL but provides a local-only capability")
+
+    def test_fleet_needs_one_lane(self):
+        self.set_fleet(lambda fleet: fleet.update(lanes=[]))
+        self.assert_fails_with("$/fleet/lanes: fewer than 1 items")
+
+    def test_router_is_optional(self):
+        self.set_fleet(lambda fleet: fleet.pop("router"))
+        self.assert_clean()
+
+
 class ProjectFileTest(repo_fixture.RepoCopyCase):
     CONFIG = ".governance/project.json"
 
@@ -581,6 +667,12 @@ class ProjectFileTest(repo_fixture.RepoCopyCase):
             )
         )
         self.assert_fails_with("policy/packet_limits/max_files: anyOf failed")
+
+    def test_gate2_round_limit_is_a_positive_number_or_null(self):
+        self._edit(lambda project: project["policy"].update(gate2_round_limit=0))
+        self.assert_fails_with("policy/gate2_round_limit: anyOf failed")
+        self._edit(lambda project: project["policy"].update(gate2_round_limit=2))
+        self.assert_clean()
 
     def test_packet_limits_name_the_two_limits(self):
         self._edit(lambda project: project["policy"].update(packet_limits={"max_files": 3}))
@@ -640,7 +732,7 @@ class ProjectFileTest(repo_fixture.RepoCopyCase):
 
     def test_project_file_names_the_last_version_in_the_list(self):
         self._edit(lambda project: project.update(schema_version="2.0.0"))
-        self.assert_fails_with("schema_version 2.0.0 is not the current schema version 2.1.0")
+        self.assert_fails_with("schema_version 2.0.0 is not the current schema version 2.1.1")
 
     def test_pin_file_is_a_protected_path(self):
         project = repo_fixture.read_json(self.root, self.CONFIG)

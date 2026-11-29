@@ -31,6 +31,10 @@ The second account can be a machine user or an application.
 Give it write access only. Do not make it an administrator.
 Do not put it in `CODEOWNERS`.
 
+A project with a fleet runs the router. The router changes the labels of issues only.
+Give the router a token that has only the permission to read and write issues.
+With that token, the router cannot push, cannot approve, and cannot merge.
+
 ## 2. Set the merge method
 
 1. Open **Settings**, then **General**, then **Pull Requests**.
@@ -100,10 +104,22 @@ The issue form sets the label `gate-1:pending`.
 The host drops a label that does not exist.
 
 ```text
-for label in gate-1:pending gate-1:pass gate-1:reject gate-2:pass gate-2:reject gate-2:stale gate-3:merge-approved gate-3:reject gate-3:sabotage lane:local lane:cloud reverted; do
+for label in gate-1:pending gate-1:pass gate-1:reject gate-2:pass gate-2:reject gate-2:stale gate-2:move-lane gate-3:merge-approved gate-3:reject gate-3:sabotage lane:local lane:cloud reverted; do
   gh label create "$label" --repo OWNER/REPO --force
 done
 ```
+
+A project with a fleet has one more label for each lane in `fleet.lanes`.
+The label is `lane:` plus the lane id. Replace the lane ids in this command:
+
+```text
+for lane in cloud-lane-01 local-lane-01; do
+  gh label create "lane:$lane" --repo OWNER/REPO --force
+done
+```
+
+Put each gate label and each lane label on the tracking issue of the packet.
+The router reads those labels.
 
 ## 6. Limit the workflows
 

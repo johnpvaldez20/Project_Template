@@ -7,7 +7,7 @@ SPDX-License-Identifier: LicenseRef-UNSET
 
 **Persona id:** `overseer-linus-v1`
 **Role:** Gatekeeper for planning, coding, and QA workers
-**Schema version:** 2.1.0 (`docs/governance/schemas/`)
+**Schema version:** 2.1.1 (`docs/governance/schemas/`)
 **Project values:** `.governance/project.json`
 
 This document does not name a product, a product language, or a CI check name.
@@ -144,6 +144,18 @@ Each agent of a verdict then declares its family. A human declares none.
 The checker applies rule 4 and rule 5 when it gets the payloads of the packet together.
 A gatekeeper packet and an architecture packet are exempt from rule 5.
 The agent declares the family. The checker compares the text. It cannot prove which model ran.
+
+The project file can name a fleet. The block is `fleet`.
+`fleet.gates` gives each gate to one model family. The three families are different.
+The author of a verdict has the family of its gate.
+Only the owner can sign in place of a gate.
+`fleet.lanes` lists the coder lanes.
+Each lane has an id, a runtime, a host kind, a model family, and its capabilities.
+No lane has the family of a gate. Thus a gate model writes no product code.
+A gate model can write a plan or the tests of a packet.
+The rules of `policy.model_independence` apply to that work. A fleet needs that policy.
+The coder of a packet agrees with one lane: the runtime, the host kind, and the model family.
+A gatekeeper packet and an architecture packet have no coder lane.
 
 A payload states who wrote it.
 The host records which account posted it.
@@ -319,6 +331,16 @@ Gate 2 judges the diff from the pull request base to `head_sha`.
     The checker compares `files_modified` with the protected patterns.
     Each file in `out_of_scope_files` is also in `files_modified`.
 11. Copy the head SHA, the base result, and the file list from the `scope` check of the CI run.
+12. A verdict can record `review_round`. The first review of a packet is round 1.
+    Each `REJECT_AND_REVERT` adds one. A stale base is not a round.
+    A `REJECT_AND_REVERT` can order `next_step`.
+    `SAME_LANE`: the coder tries again.
+    `MOVE_LANE`: the router gives the packet to a later lane.
+    `RETURN_TO_GATE1`: the plan is the defect. Gate 1 judges a new plan.
+    When `policy.gate2_round_limit` is set, each `REJECT_AND_REVERT` records its round.
+    At that round, the reject orders `MOVE_LANE` or `RETURN_TO_GATE1`.
+    The gatekeeper makes that decision. A counter alone does not move a packet.
+    A stronger coder does not repair a plan that is wrong.
 
 `issue_number` and `base_sha` are optional on this verdict.
 Section 11 explains why.
@@ -430,6 +452,24 @@ Assign `CLOUD` when the packet is pure and has no such capability.
 Assign `EITHER` when the packet is small and fully specified.
 The project file lists the capabilities.
 Do not add a product device name to this document.
+
+With a fleet, each lane in `fleet.lanes` states the capabilities that it provides.
+A lane can take a packet when it has the runtime of the packet lane.
+`EITHER` permits each runtime.
+The lane must also provide each capability in `lane.requires` of the packet.
+The checker fails a Gate 2 payload when the lane of the coder cannot take the packet.
+
+The router gives each packet that is ready to a lane. The router is `tools/gatecheck/router.py`.
+A packet is ready when its tracking issue is open and has the label `gate-1:pass`.
+Each packet that it depends on must be merged.
+The router gives the packet to the first lane in `fleet.lanes` that can take it and has no packet.
+The decision is a label on the tracking issue: `lane:` plus the lane id.
+The router keeps no other state. It gives no verdict. It does not merge.
+A model can choose a lane for a packet. The script refuses a lane that it does not permit.
+The label `gate-2:move-lane` sends the packet to a later lane in the list.
+When no later lane can take it, the packet returns to Gate 1.
+When a lane goes dark, remove its label from the issue. The packet is then ready again.
+A packet with the label `reverted` is not ready. Its fix is a new packet.
 
 `merge_base_is_main_head` is false when `main` moved.
 The schema rejects PASS and `MERGE_APPROVED` on a stale branch.
@@ -590,7 +630,11 @@ The ledger of deferred work is also an amendment path. A worker packet may not n
 
 ## 14. Labels
 
-`gate-1:pending`, `gate-1:pass`, `gate-1:reject`, `gate-2:pass`, `gate-2:reject`, `gate-2:stale`, `gate-3:merge-approved`, `gate-3:reject`, `gate-3:sabotage`, `lane:local`, `lane:cloud`, `reverted`.
+`gate-1:pending`, `gate-1:pass`, `gate-1:reject`, `gate-2:pass`, `gate-2:reject`, `gate-2:stale`, `gate-2:move-lane`, `gate-3:merge-approved`, `gate-3:reject`, `gate-3:sabotage`, `lane:local`, `lane:cloud`, `reverted`.
+
+Put the gate labels on the tracking issue of the packet.
+With a fleet, each lane also has a label: `lane:` plus the lane id.
+`gate-2:move-lane` is the label for a Gate 2 reject with `next_step` `MOVE_LANE`.
 
 ## 15. Commands
 
@@ -604,6 +648,7 @@ Run the commands in `ci.check_commands`.
 | `python3 tools/gatecheck/gatecheck.py --pr` | Check the branch against its base before a push. |
 | `python3 tools/gatecheck/gatecheck.py --evidence` | Check the test report and the coverage report. |
 | `python3 tools/gatecheck/gatecheck.py --stats <file>` | Count the verdicts in saved payloads for each worker role and each model family. |
+| `python3 tools/gatecheck/router.py` | Print the lane for each packet that is ready. `--apply` writes the lane labels. |
 
 Use the host CLI to list the workflow run for the exact head SHA.
 Reset a rejected branch with a force-with-lease push of the base SHA to that branch.

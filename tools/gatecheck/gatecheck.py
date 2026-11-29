@@ -271,7 +271,7 @@ def check_payload_files(
         for label, payload in _read_payload_file(name, stdin_text, report):
             packet = handoff.load_packet(root, payload.get("packet_id"))
             errors = payload_errors(schemas, payload, project, root)
-            errors.extend(handoff.packet_errors(payload, packet))
+            errors.extend(handoff.packet_errors(payload, packet, project))
             note = "" if packet is not None else ". No packet file exists to compare."
             report.record(
                 [f"{label}: {item}" for item in errors],
@@ -730,6 +730,8 @@ def _set_project(
         return None
     project = projectfile.overlay(base, values)
     _ok, errors = schemas.validate_document(PROJECT_SCHEMA, project)
+    if not errors:
+        errors = projectfile.fleet_errors(project)
     for item in errors:
         report.fail(f"{name}/{SET_VALUES}: {item}")
     return None if errors else project
@@ -760,7 +762,7 @@ def _set_errors(
     """Return the errors of one payload in the chain of its set."""
     others = [item for item in chain if not _same_slot(item, payload)]
     errors = payload_errors(schemas, payload, project, root)
-    errors.extend(_set_packet_errors(payload, others))
+    errors.extend(_set_packet_errors(payload, others, project))
     if with_chain:
         errors.extend(handoff.chain_errors(others + [payload], project))
     return errors
@@ -770,7 +772,7 @@ def _same_slot(left: dict, right: dict) -> bool:
     return left.get("gate") == right.get("gate") and left.get("packet_id") == right.get("packet_id")
 
 
-def _set_packet_errors(payload: dict, others: list[dict]) -> list[str]:
+def _set_packet_errors(payload: dict, others: list[dict], project: dict) -> list[str]:
     """Compare each verdict with the packet file that the set holds for its packet."""
     same = [item for item in others if item.get("packet_id") == payload.get("packet_id")]
     if payload.get("gate") == "PACKET":
@@ -779,7 +781,7 @@ def _set_packet_errors(payload: dict, others: list[dict]) -> list[str]:
         pairs = [(payload, item) for item in same if item.get("gate") == "PACKET"]
     errors: list[str] = []
     for verdict, packet in pairs:
-        errors.extend(handoff.packet_errors(verdict, packet))
+        errors.extend(handoff.packet_errors(verdict, packet, project))
     return errors
 
 

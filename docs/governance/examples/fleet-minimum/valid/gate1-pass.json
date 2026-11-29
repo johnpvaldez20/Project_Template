@@ -1,0 +1,145 @@
+{
+  "gate": "G1_PLANNING",
+  "packet_id": "{{packet:0051}}",
+  "title": "Add the item record and its tests",
+  "summary": "The plan adds one record type and one round-trip test. It does not add a second storage engine.",
+  "provenance": {
+    "schema_version": "2.1.0",
+    "produced_at": "2026-11-28T18:00:00Z",
+    "author": {
+      "agent_id": "overseer-linus-v1",
+      "role": "GATEKEEPER",
+      "runtime": "CLOUD",
+      "host": {
+        "kind": "CURSOR_CLOUD",
+        "name": "worker-host",
+        "arch": "x86_64"
+      },
+      "model": {
+        "provider": "OTHER",
+        "name": "model-a",
+        "family": "vendor-a/model-a"
+      },
+      "tool": {
+        "name": "CURSOR_CLOUD_AGENT"
+      }
+    },
+    "worker": {
+      "agent_id": "planner-example-01",
+      "role": "PLANNER",
+      "runtime": "CLOUD",
+      "host": {
+        "kind": "CURSOR_CLOUD",
+        "name": "worker-host",
+        "arch": "x86_64"
+      },
+      "model": {
+        "provider": "OTHER",
+        "name": "model-b",
+        "family": "vendor-b/model-b"
+      },
+      "tool": {
+        "name": "CURSOR_CLOUD_AGENT"
+      }
+    }
+  },
+  "github": {
+    "repository": "{{repository}}",
+    "branch": "pkt/{{packet:0051}}-item-record"
+  },
+  "handoff_artifact": {
+    "kind": "ISSUE_COMMENT",
+    "url": "{{github_base}}/issues/51#issuecomment-3100000051"
+  },
+  "lane": {
+    "runtime": "CLOUD",
+    "reason": "The change is pure data and has no local hardware need.",
+    "requires": [
+      "NONE"
+    ]
+  },
+  "verdict": "PASS",
+  "subsystem_scope": {
+    "allowed_files": [
+      "src/domain/item.md",
+      "src/domain/tests/"
+    ],
+    "forbidden_paths": [
+      "docs/governance/"
+    ],
+    "components_touched": [
+      "core"
+    ],
+    "is_atomic": true,
+    "depends_on_packets": []
+  },
+  "data_contracts": {
+    "structures_defined_upfront": true,
+    "definitions": [
+      {
+        "language": "TEXT",
+        "path": "src/domain/item.md",
+        "definition": "record Item { id: string, value: string }"
+      }
+    ],
+    "public_api_change": "NONE",
+    "schema_diff_summary": "No released behavior changes in this example."
+  },
+  "verification_plan": {
+    "commands": [
+      "python3 -m unittest discover -s tools/gatecheck -v"
+    ],
+    "regression_tests": [
+      {
+        "name": "item_id_present_after_save",
+        "kind": "UNIT",
+        "asserts": "The item id survives a write and a read."
+      }
+    ],
+    "deterministic": true,
+    "test_paths": [
+      "src/domain/tests/"
+    ]
+  },
+  "abstraction_audit": {
+    "introduces_speculative_patterns": false,
+    "flagged_anti_patterns": []
+  },
+  "contract_notes": [
+    "This example does not change a released public contract."
+  ],
+  "use_cases": [
+    "UC-01"
+  ],
+  "layer": "domain",
+  "state_machines": [],
+  "architecture_change": false,
+  "rejection_reasons": [],
+  "tests": {
+    "hash": "0f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a69780f1e2d3c4b5a6978",
+    "red_run": {
+      "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "command": "python3 -m unittest discover -s tools/gatecheck -v",
+      "exit_code": 1,
+      "run_url": "{{github_base}}/actions/runs/19870000051"
+    },
+    "author": {
+      "agent_id": "qa-example-01",
+      "role": "QA",
+      "runtime": "CLOUD",
+      "host": {
+        "kind": "CURSOR_CLOUD",
+        "name": "worker-host",
+        "arch": "x86_64"
+      },
+      "model": {
+        "provider": "OTHER",
+        "name": "model-c",
+        "family": "vendor-c/model-c"
+      },
+      "tool": {
+        "name": "CURSOR_CLOUD_AGENT"
+      }
+    }
+  }
+}

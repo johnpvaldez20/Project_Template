@@ -1,0 +1,27 @@
+{
+  "policy": {
+    "locked_tests": true,
+    "model_independence": true,
+    "gate2_round_limit": 2
+  },
+  "fleet": {
+    "gates": {
+      "G1": "vendor-a/model-a",
+      "G2": "vendor-b/model-b",
+      "G3": "vendor-c/model-c"
+    },
+    "lanes": [
+      {
+        "id": "cloud-lane-01",
+        "runtime": "CLOUD",
+        "host_kind": "CURSOR_CLOUD",
+        "family": "vendor-d/model-d",
+        "provides": []
+      }
+    ],
+    "router": {
+      "runtime": "LOCAL",
+      "family": "vendor-e/model-e"
+    }
+  }
+}

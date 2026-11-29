@@ -122,12 +122,23 @@
         ]
       }
     },
-    "overseer_critique": { "type": "string" }
+    "overseer_critique": { "type": "string" },
+    "review_round": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The number of this Gate 2 review of the packet. The first review is 1. Each REJECT_AND_REVERT adds one. A stale base is not a round."
+    },
+    "next_step": {
+      "type": "string",
+      "enum": ["SAME_LANE", "MOVE_LANE", "RETURN_TO_GATE1"],
+      "description": "What the gatekeeper orders after a REJECT_AND_REVERT. SAME_LANE: the coder tries again. MOVE_LANE: the router gives the packet to a later lane. RETURN_TO_GATE1: the plan is the defect, and Gate 1 judges a new plan."
+    }
   },
   "allOf": [
     {
       "if": { "properties": { "verdict": { "const": "PASS" } }, "required": ["verdict"] },
       "then": {
+        "not": { "required": ["next_step"] },
         "properties": {
           "github": { "properties": { "merge_base_is_main_head": { "const": true } } },
           "toolchain": { "properties": { "matches_pin": { "const": true } } },

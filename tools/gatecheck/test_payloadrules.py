@@ -653,5 +653,177 @@ class IndependenceTest(LockedTestsCase):
         self.assert_rejected(payload, "$/provenance/worker/model/family: does not match pattern")
 
 
+ROUNDS = {"policy": {"gate2_round_limit": 2}}
+
+
+class RoundLimitTest(repo_fixture.ExampleCase):
+    """At the round limit, a Gate 2 reject moves the packet or returns it to Gate 1."""
+
+    def rejected(self, review_round=None, next_step=None) -> dict:
+        payload = self.example("gate2-pass")
+        payload["verdict"] = "REJECT_AND_REVERT"
+        payload["violations"] = ["NOISY_DIFF"]
+        payload["overseer_critique"] = "The diff changes the format of lines that the plan does not name."
+        if review_round is not None:
+            payload["review_round"] = review_round
+        if next_step is not None:
+            payload["next_step"] = next_step
+        return payload
+
+    def test_reject_below_the_limit_needs_no_next_step(self):
+        self.assertEqual(self.errors(self.rejected(1), values=ROUNDS), [])
+
+    def test_reject_at_the_limit_needs_a_next_step(self):
+        self.assert_rejected(
+            self.rejected(2),
+            "review_round 2 is at policy.gate2_round_limit 2. "
+            "Set next_step to MOVE_LANE or RETURN_TO_GATE1.",
+            values=ROUNDS,
+        )
+
+    def test_reject_at_the_limit_cannot_stay_in_its_lane(self):
+        self.assert_rejected(
+            self.rejected(3, "SAME_LANE"), "Set next_step to MOVE_LANE or RETURN_TO_GATE1", values=ROUNDS
+        )
+
+    def test_reject_at_the_limit_can_move_the_packet_or_return_it(self):
+        for step in ("MOVE_LANE", "RETURN_TO_GATE1"):
+            self.assertEqual(self.errors(self.rejected(2, step), values=ROUNDS), [], step)
+
+    def test_gatekeeper_can_move_a_packet_before_the_limit(self):
+        self.assertEqual(self.errors(self.rejected(1, "MOVE_LANE"), values=ROUNDS), [])
+
+    def test_reject_must_record_its_round(self):
+        self.assert_rejected(
+            self.rejected(),
+            "policy.gate2_round_limit needs review_round on a Gate 2 REJECT_AND_REVERT",
+            values=ROUNDS,
+        )
+
+    def test_project_without_the_limit_has_no_round_rule(self):
+        self.assertEqual(self.errors(self.rejected()), [])
+        self.assertEqual(self.errors(self.rejected(9)), [])
+
+    def test_stale_base_is_not_a_review_round(self):
+        self.assertEqual(self.errors(self.example("gate2-reject-stale-base"), values=ROUNDS), [])
+
+    def test_pass_has_no_next_step(self):
+        payload = self.example("gate2-pass")
+        payload["review_round"] = 2
+        self.assertEqual(self.errors(payload, values=ROUNDS), [])
+        payload["next_step"] = "MOVE_LANE"
+        self.assert_rejected(payload, "$/allOf0: matched not schema")
+
+    def test_round_is_one_or_more(self):
+        self.assert_rejected(self.rejected(0), "$/review_round: below minimum")
+
+
+FLEET = {
+    "gates": {"G1": "vendor-a/model-a", "G2": "vendor-b/model-b", "G3": "vendor-c/model-c"},
+    "lanes": [
+        {
+            "id": "cloud-lane-01",
+            "runtime": "CLOUD",
+            "host_kind": "CURSOR_CLOUD",
+            "family": "vendor-d/model-d",
+            "provides": [],
+        },
+        {
+            "id": "local-lane-01",
+            "runtime": "LOCAL",
+            "host_kind": "OWNER_MACHINE",
+            "family": "vendor-e/model-e",
+            "provides": ["DISPLAY"],
+        },
+    ],
+    "router": {"runtime": "LOCAL", "family": "vendor-e/model-e"},
+}
+SEATED = {"policy": {"model_independence": True}, "fleet": FLEET}
+
+
+class FleetSeatTest(LockedTestsCase):
+    """With a fleet, the author of a verdict has the model family of its seat."""
+
+    def seated(self, name: str, author: str, worker: str) -> dict:
+        payload = self.locked_gate1() if name == "gate1" else self.example(name)
+        payload["provenance"]["author"]["model"] = model(author)
+        payload["provenance"]["worker"]["model"] = model(worker)
+        if "tests" in payload:
+            payload["tests"]["author"]["model"] = model("c")
+        return payload
+
+    def test_author_with_the_family_of_its_seat_passes(self):
+        self.assertEqual(self.errors(self.seated("gate1", "a", "b"), values=SEATED), [])
+        self.assertEqual(self.errors(self.seated("gate2-pass", "b", "d"), values=SEATED), [])
+        self.assertEqual(self.errors(self.seated("gate3-merge-approved", "c", "b"), values=SEATED), [])
+
+    def test_author_with_another_family_is_rejected(self):
+        self.assert_rejected(
+            self.seated("gate2-pass", "a", "d"),
+            "the author of this verdict must have the model family vendor-b/model-b",
+            values=SEATED,
+        )
+
+    def test_gate1_author_must_have_the_gate1_seat(self):
+        self.assert_rejected(
+            self.seated("gate1", "c", "b"),
+            "the author of this verdict must have the model family vendor-a/model-a",
+            values=SEATED,
+        )
+
+    def test_human_gatekeeper_does_not_hold_a_seat(self):
+        payload = self.example("gate2-pass")
+        payload["provenance"]["worker"]["model"] = model("d")
+        self.assert_rejected(
+            payload, "the author of this verdict must have the model family vendor-b/model-b", values=SEATED
+        )
+
+    def test_owner_can_sign_in_place_of_a_seat(self):
+        payload = self.seated("gate2-pass", "b", "d")
+        payload["provenance"]["author"] = copy.deepcopy(OWNER)
+        self.assertEqual(self.errors(payload, values=SEATED), [])
+
+    def test_coder_must_agree_with_a_lane(self):
+        self.assert_rejected(
+            self.seated("gate2-pass", "b", "x"),
+            "the Gate 2 worker agrees with no lane in fleet.lanes",
+            values=SEATED,
+        )
+
+    def test_coder_with_the_family_of_a_gate_agrees_with_no_lane(self):
+        self.assert_rejected(
+            self.seated("gate2-pass", "b", "c"),
+            "the Gate 2 worker agrees with no lane in fleet.lanes",
+            values=SEATED,
+        )
+
+    def test_coder_on_a_host_that_is_not_its_lane_is_rejected(self):
+        payload = self.seated("gate2-pass", "b", "d")
+        payload["provenance"]["worker"]["runtime"] = "LOCAL"
+        payload["provenance"]["worker"]["host"]["kind"] = "OWNER_MACHINE"
+        self.assert_rejected(payload, "the Gate 2 worker agrees with no lane", values=SEATED)
+
+    def test_coder_on_the_local_lane_passes(self):
+        payload = self.seated("gate2-pass", "b", "e")
+        payload["provenance"]["worker"]["runtime"] = "LOCAL"
+        payload["provenance"]["worker"]["host"]["kind"] = "OWNER_MACHINE"
+        self.assertEqual(self.errors(payload, values=SEATED), [])
+
+    def test_gatekeeper_packet_has_no_coder_lane(self):
+        payload = self.seated("gate2-pass", "b", "b")
+        payload["provenance"]["worker"].update(agent_id="overseer-linus-v1", role="GATEKEEPER")
+        payload["provenance"]["author"] = copy.deepcopy(OWNER)
+        self.assertEqual(self.errors(payload, values=SEATED), [])
+
+    def test_lane_takes_a_packet_by_runtime_and_capability(self):
+        cloud, local = FLEET["lanes"]
+        self.assertTrue(payloadrules.lane_permits(cloud, {"runtime": "CLOUD", "requires": ["NONE"]}))
+        self.assertTrue(payloadrules.lane_permits(cloud, {"runtime": "EITHER", "requires": []}))
+        self.assertFalse(payloadrules.lane_permits(cloud, {"runtime": "LOCAL", "requires": ["NONE"]}))
+        self.assertFalse(payloadrules.lane_permits(cloud, {"runtime": "EITHER", "requires": ["DISPLAY"]}))
+        self.assertTrue(payloadrules.lane_permits(local, {"runtime": "LOCAL", "requires": ["DISPLAY"]}))
+        self.assertFalse(payloadrules.lane_permits(local, {"runtime": "LOCAL", "requires": ["OWNER_EYES"]}))
+
+
 if __name__ == "__main__":
     unittest.main()
