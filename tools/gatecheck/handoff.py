@@ -17,8 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import payloadrules
-
-PACKETS_DIR = "docs/design/packets"
+from paths import PACKETS_DIR
 GATE_ORDER = ("G1_PLANNING", "G2_CODING", "G3_QA_MERGE")
 
 _FENCE = re.compile(

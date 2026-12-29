@@ -24,8 +24,7 @@ from typing import Any, Mapping
 import payloadrules
 import projectfile
 import repofiles
-
-PACKETS_DIR = "docs/design/packets"
+from paths import PACKETS_DIR
 DEFAULT_BASE = "origin/main"
 NOT_PRODUCT_PREFIXES = ("docs/", ".governance/", ".github/", "tools/gatecheck/")
 IGNORED_STATUS = {"skipped", "disabled", "ignored", "notrun"}

@@ -13,6 +13,7 @@ import copy
 import unittest
 
 import gatecheck
+import paths
 import payloadrules
 import repo_fixture
 
@@ -166,6 +167,7 @@ class ScopePathTest(repo_fixture.ExampleCase):
             self.assertTrue(payloadrules.path_is_normal(path), path)
         for path in ("src/../x", "./src", "src//x", "/src", "..", "", "/", "src/./x"):
             self.assertFalse(payloadrules.path_is_normal(path), path)
+        self.assertIs(payloadrules.path_is_normal, paths.path_is_normal)
 
     def test_dot_segments_cannot_hide_a_protected_path(self):
         packet = self.packet()
