@@ -95,6 +95,8 @@ python3 tools/gatecheck/gatecheck.py --pr
 ```
 
 CI runs those commands on pull requests. CI runs the first two on pushes to `main`.
+CI installs Python 3.9 and the newest Python 3.
+The `test` step uses the newest version. The `test-min` step uses Python 3.9.
 The required check name is `gate`.
 
 | Command | Use |
