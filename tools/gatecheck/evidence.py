@@ -240,9 +240,7 @@ def _check_scope(
     ]
     for path in outside:
         found.error(f"SCOPE_VIOLATION: {path} is not in the allowed_files of {packet_id}")
-    if packet.get("gatekeeper_packet") is not True:
-        for path in protected:
-            found.error(f"PROTECTED_PATH: {path} needs a packet with gatekeeper_packet true")
+    _check_protected(found, packet, protected)
     if packet.get("architecture_change") is not True:
         for path in _architecture_paths(changed, project):
             found.error(
@@ -251,6 +249,15 @@ def _check_scope(
             )
     if not outside:
         found.fact(f"each modified file is in the allowed_files of {packet_id}")
+
+
+def _check_protected(found: Findings, packet: dict, protected: list[str]) -> None:
+    if packet.get("gatekeeper_packet") is not True:
+        for path in protected:
+            found.error(f"PROTECTED_PATH: {path} needs a packet with gatekeeper_packet true")
+        return
+    for line in payloadrules.gatekeeper_packet_role_errors(packet):
+        found.error(line)
 
 
 def _check_size(
