@@ -60,6 +60,7 @@
       "src/domain/item-2.md",
       "src/domain/item-3.md",
       "src/domain/item-4.md",
+      "src/domain/item-5.md",
       "src/domain/tests/"
     ],
     "forbidden_paths": [

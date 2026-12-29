@@ -129,7 +129,8 @@ The project values set `policy.packet_limits`. The plan is in those limits.
 | `gate3-approval-without-the-tests-hash` | Approval of a packet with locked tests and no tests hash |
 | `gate3-red-run-is-not-the-gate1-red-run` | The red run of Gate 3 is on another commit than the red run of Gate 1 |
 | `packet-test-path-outside-allowed-files` | A test path is not in `allowed_files` |
-| `packet-above-the-file-limit` | `allowed_files` has more entries than `policy.packet_limits.max_files` |
+| `packet-above-the-file-limit` | `allowed_files` has more product entries than `policy.packet_limits.max_files` |
+| `packet-directory-entry-outside-test-paths` | `allowed_files` names a directory outside `test_paths` while `max_files` is set |
 | `packet-ready-without-test-paths` | READY packet with no `test_paths` while `policy.locked_tests` is true |
 | `gate3-head-differs-from-gate2` | Gate 3 judges a head SHA that Gate 2 did not judge |
 | `gate3-qa-worker-is-the-coder` | The QA worker of Gate 3 is the coder of Gate 2 |
