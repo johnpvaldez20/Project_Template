@@ -177,6 +177,7 @@ It fails when the branch is above a limit of `policy.packet_limits` and the pack
 | `treecheck.py` | Headers, owners, workflows, ruleset, constructs, and secrets. |
 | `repofiles.py` | The list of repository files. A file that Git ignores is not content. |
 | `schema_validate.py` | The JSON Schema subset that the schemas use. |
+| `complexity.py` | The cyclomatic complexity of each function. |
 | `repo_fixture.py` | Test support. It builds a template repository for each test. |
 
 ## Tests

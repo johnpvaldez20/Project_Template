@@ -63,7 +63,13 @@ def coverage_errors(
     catalog, machines, load_problems = load_catalog(root, arch)
     if load_problems:
         return load_problems
-    cited: set[str] = deferred.use_cases(root, project)
+    cited, declared = _coverage_index(packets, deferred.use_cases(root, project))
+    return _missing_coverage(catalog, machines, cited, declared)
+
+
+def _coverage_index(
+    packets: list[tuple[Path, dict]], cited: set[str]
+) -> tuple[set[str], dict[str, list[set[str]]]]:
     declared: dict[str, list[set[str]]] = {}
     for _path, payload in packets:
         if not isinstance(payload, dict):
@@ -73,17 +79,28 @@ def coverage_errors(
         names = _regression_names(payload)
         for entity in _string_list(payload.get("state_machines")):
             declared.setdefault(entity, []).append(names)
+    return cited, declared
+
+
+def _missing_coverage(
+    catalog: dict[str, dict],
+    machines: dict[str, dict],
+    cited: set[str],
+    declared: dict[str, list[set[str]]],
+) -> list[str]:
     problems: list[str] = []
     for use_case in sorted(catalog):
         if use_case not in cited:
             problems.append(f"use case {use_case} is not cited by a packet")
     for entity in sorted(machines):
-        groups = declared.get(entity, [])
-        tests = machine_tests(machines[entity])
-        covered = any(all(test in names for test in tests) for names in groups)
-        if not covered:
+        if not _machine_covered(machines[entity], declared.get(entity, [])):
             problems.append(f"state machine {entity} is not covered by a packet")
     return problems
+
+
+def _machine_covered(machine: dict, groups: list[set[str]]) -> bool:
+    tests = machine_tests(machine)
+    return any(all(test in names for test in tests) for names in groups)
 
 
 def import_errors(root: Path, files: list[str], project: dict) -> tuple[list[str], int]:
@@ -190,21 +207,44 @@ def linear_errors(machine: dict) -> list[str]:
     errors: list[str] = []
     if machine.get("initial") != states[0]:
         errors.append(f"{entity} initial state is not the first state")
-    seen: set[tuple[str, str]] = set()
     transitions = machine.get("transitions")
     if not isinstance(transitions, list):
         return errors + [f"{entity} transitions must be a list"]
+    seen, edge_errors = _linear_edge_errors(entity, index, transitions)
+    errors.extend(edge_errors)
+    errors.extend(_linear_missing_errors(entity, states, seen))
+    return errors
+
+
+def _linear_edge_errors(
+    entity: str, index: dict[str, int], transitions: list
+) -> tuple[set[tuple[str, str]], list[str]]:
+    seen: set[tuple[str, str]] = set()
+    errors: list[str] = []
     for edge in transitions:
         if not isinstance(edge, dict):
             continue
         source = edge.get("from")
         target = edge.get("to")
-        if source not in index or target not in index:
-            errors.append(f"{entity} transition {source} -> {target} leaves the state list")
-            continue
-        if index[target] != index[source] + 1:
-            errors.append(f"{entity} transition {source} -> {target} skips or reverses a state")
+        problem = _linear_one_edge(entity, index, source, target)
+        if problem:
+            errors.append(problem)
+            if source not in index or target not in index:
+                continue
         seen.add((source, target))
+    return seen, errors
+
+
+def _linear_one_edge(entity: str, index: dict[str, int], source: Any, target: Any) -> str:
+    if source not in index or target not in index:
+        return f"{entity} transition {source} -> {target} leaves the state list"
+    if index[target] != index[source] + 1:
+        return f"{entity} transition {source} -> {target} skips or reverses a state"
+    return ""
+
+
+def _linear_missing_errors(entity: str, states: list, seen: set[tuple[str, str]]) -> list[str]:
+    errors: list[str] = []
     for position in range(len(states) - 1):
         pair = (states[position], states[position + 1])
         if pair not in seen:
@@ -233,15 +273,19 @@ def _use_case_errors(payload: dict, catalog: dict[str, dict], strict: bool) -> l
         errors.append("packet cites no use case")
     names = _regression_names(payload)
     for use_case in raw:
-        if not isinstance(use_case, str) or use_case not in catalog:
-            errors.append(f"unknown use case {use_case}")
-            continue
-        test_name = catalog[use_case]["constraint_test"]
-        if strict and test_name not in names:
-            errors.append(
-                f"verification plan is missing constraint test {test_name} for {use_case}"
-            )
+        errors.extend(_one_use_case_errors(use_case, catalog, names, strict))
     return errors
+
+
+def _one_use_case_errors(
+    use_case: Any, catalog: dict[str, dict], names: set[str], strict: bool
+) -> list[str]:
+    if not isinstance(use_case, str) or use_case not in catalog:
+        return [f"unknown use case {use_case}"]
+    test_name = catalog[use_case]["constraint_test"]
+    if strict and test_name not in names:
+        return [f"verification plan is missing constraint test {test_name} for {use_case}"]
+    return []
 
 
 def _layer_errors(payload: dict, arch: dict, strict: bool) -> list[str]:
@@ -249,27 +293,44 @@ def _layer_errors(payload: dict, arch: dict, strict: bool) -> list[str]:
     if not isinstance(layers, dict):
         return ["architecture.layers is missing"]
     layer = payload.get("layer")
-    if not isinstance(layer, str) or layer not in layers or _LAYER.fullmatch(layer) is None:
-        if strict:
-            return ["layer is missing or unknown"]
-        if layer is not None:
-            return [f"unknown layer {layer}"]
-        return []
+    if not _layer_is_known(layer, layers):
+        return _layer_name_error(layer, strict)
     prefixes = layers[layer]
     if not isinstance(prefixes, list) or not prefixes:
         return [f"layer {layer} has no paths"]
     exempt = arch.get("layer_exempt_prefixes", [])
     if not isinstance(exempt, list):
         exempt = []
-    errors: list[str] = []
-    for path in _allowed(payload):
-        if _own_packet(path, payload):
-            continue
-        if any(isinstance(prefix, str) and _under(path, prefix) for prefix in exempt):
-            continue
-        if not any(isinstance(prefix, str) and _under(path, prefix) for prefix in prefixes):
-            errors.append(f"allowed file {path} is outside layer {layer}")
-    return errors
+    return [
+        item
+        for path in _allowed(payload)
+        for item in [_layer_path_error(path, payload, layer, prefixes, exempt)]
+        if item
+    ]
+
+
+def _layer_is_known(layer: Any, layers: dict) -> bool:
+    return isinstance(layer, str) and layer in layers and _LAYER.fullmatch(layer) is not None
+
+
+def _layer_name_error(layer: Any, strict: bool) -> list[str]:
+    if strict:
+        return ["layer is missing or unknown"]
+    if layer is not None:
+        return [f"unknown layer {layer}"]
+    return []
+
+
+def _layer_path_error(
+    path: str, payload: dict, layer: str, prefixes: list, exempt: list
+) -> str:
+    if _own_packet(path, payload):
+        return ""
+    if any(isinstance(prefix, str) and _under(path, prefix) for prefix in exempt):
+        return ""
+    if not any(isinstance(prefix, str) and _under(path, prefix) for prefix in prefixes):
+        return f"allowed file {path} is outside layer {layer}"
+    return ""
 
 
 def _transition_errors(payload: dict, machines: dict[str, dict], strict: bool) -> list[str]:
@@ -287,15 +348,18 @@ def _transition_errors(payload: dict, machines: dict[str, dict], strict: bool) -
     names = _regression_names(payload)
     errors = []
     for entity in raw:
-        if not isinstance(entity, str) or entity not in machines:
-            errors.append(f"unknown state machine {entity}")
-            continue
-        for test in machine_tests(machines[entity]):
-            if test not in names:
-                errors.append(
-                    f"verification plan is missing transition test {test} for {entity}"
-                )
+        errors.extend(_one_machine_errors(entity, machines, names))
     return errors
+
+
+def _one_machine_errors(entity: Any, machines: dict[str, dict], names: set[str]) -> list[str]:
+    if not isinstance(entity, str) or entity not in machines:
+        return [f"unknown state machine {entity}"]
+    return [
+        f"verification plan is missing transition test {test} for {entity}"
+        for test in machine_tests(machines[entity])
+        if test not in names
+    ]
 
 
 def _change_errors(payload: dict, arch: dict) -> list[str]:
@@ -314,6 +378,12 @@ def _change_errors(payload: dict, arch: dict) -> list[str]:
         errors.append("an architecture change packet requires worker role OWNER")
     if not touches:
         errors.append("architecture_change is true but allowed files do not include an architecture path")
+    errors.extend(_change_scope_errors(payload, allowed, change_paths))
+    return errors
+
+
+def _change_scope_errors(payload: dict, allowed: list[str], change_paths: list) -> list[str]:
+    errors: list[str] = []
     for path in allowed:
         if _own_packet(path, payload):
             continue
@@ -332,25 +402,28 @@ def _parse_use_cases(document: Any) -> tuple[dict[str, dict], list[str]]:
     catalog: dict[str, dict] = {}
     required = ("id", "title", "trigger", "flow", "constraint", "constraint_test")
     for index, row in enumerate(rows):
-        if not isinstance(row, dict):
-            errors.append(f"use case {index} is not an object")
+        problem = _use_case_row_error(index, row, required, catalog)
+        if problem:
+            errors.append(problem)
             continue
-        missing = [key for key in required if not isinstance(row.get(key), str) or not row.get(key)]
-        if missing:
-            errors.append(f"use case {index} is missing {', '.join(missing)}")
-            continue
-        use_id = row["id"]
-        if _UC_ID.fullmatch(use_id) is None:
-            errors.append(f"use case id {use_id} does not match UC-N")
-            continue
-        if _TEST_NAME.fullmatch(row["constraint_test"]) is None:
-            errors.append(f"use case {use_id} constraint_test is not a test name")
-            continue
-        if use_id in catalog:
-            errors.append(f"duplicate use case {use_id}")
-            continue
-        catalog[use_id] = row
+        catalog[row["id"]] = row
     return catalog, errors
+
+
+def _use_case_row_error(index: int, row: Any, required: tuple[str, ...], catalog: dict) -> str:
+    if not isinstance(row, dict):
+        return f"use case {index} is not an object"
+    missing = [key for key in required if not isinstance(row.get(key), str) or not row.get(key)]
+    if missing:
+        return f"use case {index} is missing {', '.join(missing)}"
+    use_id = row["id"]
+    if _UC_ID.fullmatch(use_id) is None:
+        return f"use case id {use_id} does not match UC-N"
+    if _TEST_NAME.fullmatch(row["constraint_test"]) is None:
+        return f"use case {use_id} constraint_test is not a test name"
+    if use_id in catalog:
+        return f"duplicate use case {use_id}"
+    return ""
 
 
 def machine_tests(machine: dict) -> list[str]:
@@ -463,18 +536,25 @@ def _parse_edge(entity: str, states: list[str], row: Any) -> tuple[str, dict[str
         return f"{entity} transition is not an object", None
     source = row.get("from")
     target = row.get("to")
-    if not isinstance(source, str) or source not in states:
-        return f"{entity} transition leaves from an unknown state", None
-    if not isinstance(target, str) or target not in states:
-        return f"{entity} transition arrives at an unknown state", None
-    if source == target:
-        return f"{entity} transition {source} -> {target} does not move", None
+    problem = _edge_state_error(entity, states, source, target)
+    if problem:
+        return problem, None
     test_name = row.get("test")
     if not isinstance(test_name, str) or _TEST_NAME.fullmatch(test_name) is None:
         return f"{entity} transition {source} -> {target} test name is invalid", None
     edge = {"from": source, "to": target, "test": test_name}
     edge.update({key: row[key] for key in ("event", "guard") if isinstance(row.get(key), str)})
     return "", edge
+
+
+def _edge_state_error(entity: str, states: list[str], source: Any, target: Any) -> str:
+    if not isinstance(source, str) or source not in states:
+        return f"{entity} transition leaves from an unknown state"
+    if not isinstance(target, str) or target not in states:
+        return f"{entity} transition arrives at an unknown state"
+    if source == target:
+        return f"{entity} transition {source} -> {target} does not move"
+    return ""
 
 
 def _parse_forbidden(

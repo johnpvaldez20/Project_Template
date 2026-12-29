@@ -68,6 +68,12 @@ Three rules follow.
    A special case beside the normal case is the same problem.
    Fix the layout.
    Do not add a comment as the fix.
+
+   The count starts at 1. It adds 1 for each `if`, `for`, `while`, `except`, and ternary.
+   It adds 1 for each `for` and each `if` in a comprehension.
+   It adds 1 for each extra operand of `and` or `or`.
+   A nested function has its own count.
+   `tools/gatecheck/complexity.py` counts with the `ast` module.
 6. **One repository.** Every handoff is an artifact in `project.repository`.
    Every payload has `handoff_artifact.url` on that repository.
    The gate checker validates the payload before a person reads it.
@@ -325,6 +331,7 @@ Gate 2 judges the diff from the pull request base to `head_sha`.
    Rebase, push, and run CI again.
 8. Complexity, special cases, and swallowed errors must meet the PASS rules.
    The limit is `policy.max_cyclomatic_complexity`.
+   Count complexity with the rule in section 2.
 9. CI checks the import direction of each layer.
    The reviewer checks the items in section 16 that CI cannot read.
 10. A modified protected path sets `touches_protected_paths` true.
