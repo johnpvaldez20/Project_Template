@@ -166,6 +166,32 @@ class PullRequestTest(GitRepoCase):
         self.assertTrue(report.is_clean(), str(report))
         self.assertIn("packet PKT-0002 is new on this branch", report.facts)
 
+    def test_new_packet_cannot_set_gatekeeper_packet(self):
+        self._new_packet(gatekeeper_packet=True)
+        self.assert_pr_fails("PRIVILEGE_NOT_ON_BASE: packet PKT-0002 is new on this branch")
+
+    def test_new_packet_cannot_set_architecture_change(self):
+        self._new_packet(architecture_change=True)
+        self.assert_pr_fails("PRIVILEGE_NOT_ON_BASE: packet PKT-0002 is new on this branch")
+
+    def test_new_packet_cannot_grant_size_waiver(self):
+        self._new_packet(
+            size_waiver={
+                "granted": True,
+                "reason": "The record is one table and cannot merge in parts.",
+            }
+        )
+        self.assert_pr_fails("PRIVILEGE_NOT_ON_BASE: packet PKT-0002 is new on this branch")
+
+    def test_packet_on_the_base_can_keep_a_privilege(self):
+        self._base_scope([".github/workflows/ci.yml"], gatekeeper_packet=True)
+        self.git("checkout", "-q", "-b", BRANCH)
+        self._append(".github/workflows/ci.yml", "# changed\n" + "# " + TESTS.replace("\n", " ") + "\n")
+        self.commit("change the workflow")
+        report = self.check()
+        self.assertFalse(any("PRIVILEGE_NOT_ON_BASE" in line for line in report.failures), str(report))
+        self.assertFalse(any("PROTECTED_PATH" in line for line in report.failures), str(report))
+
     def test_packet_branch_without_a_packet_file_fails(self):
         self.git("checkout", "-q", "-b", "pkt/PKT-0009-no-plan")
         self.write("src/domain/item.md")
@@ -280,6 +306,20 @@ class PullRequestTest(GitRepoCase):
             code = gatecheck.main([str(self.root), "--pr", "--base", "main", "--branch", BRANCH])
         self.assertEqual(code, 1)
         self.assertIn("FAIL  SCOPE_VIOLATION", output.getvalue())
+
+    def _new_packet(self, **fields) -> None:
+        self.git("checkout", "-q", "-b", "pkt/PKT-0002-second-record")
+        packet = repo_fixture.read_json(self.root, PACKET)
+        packet["packet_id"] = "PKT-0002"
+        packet["subsystem_scope"]["allowed_files"] = [
+            "docs/design/packets/PKT-0002.json",
+            "src/domain/second.md",
+        ]
+        packet["subsystem_scope"]["depends_on_packets"] = ["PKT-0001"]
+        packet.update(fields)
+        repo_fixture.write_json(self.root, "docs/design/packets/PKT-0002.json", packet)
+        self.write("src/domain/second.md")
+        self.commit("add the second packet")
 
     def _base_scope(self, extra: list, gatekeeper_packet: bool = False) -> None:
         def widen(packet):
