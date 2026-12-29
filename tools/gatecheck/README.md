@@ -118,6 +118,9 @@ The check prints the head SHA, the base SHA, and each modified file.
 It fails when the base branch moved.
 On a `pkt/<id>-<slug>` branch, it reads the packet file from the base commit.
 When the packet is new, it reads the packet file from the head commit.
+A packet that is new on its branch cannot use `gatekeeper_packet`, `architecture_change`, or `size_waiver`.
+That packet fails with `PRIVILEGE_NOT_ON_BASE`. File such a packet on the base branch first.
+A normal packet keeps the flow with one branch.
 It fails on a file outside `allowed_files`.
 It fails on a protected path without a gatekeeper packet.
 It fails when a planned regression test is not in the tree of the head commit.

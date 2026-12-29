@@ -156,6 +156,7 @@ def _check_branch(
     packet = _load_packet(found, root, packet_id, merge_base, commits[1])
     if packet is None:
         return
+    _check_new_packet_privilege(found, root, packet_id, packet, merge_base)
     _check_scope(found, project, packet_id, packet, changed, protected)
     locked = _locked_files(found, root, packet_id, packet, commits[1])
     _check_planned_tests(found, root, packet_id, packet, locked, commits[1])
@@ -194,6 +195,33 @@ def _load_packet(
         found.error(f"packet {packet_id} is not READY. Do not code a packet that is not READY.")
         return None
     return packet
+
+
+def _check_new_packet_privilege(
+    found: Findings, root: Path, packet_id: str, packet: dict, merge_base: str
+) -> None:
+    """A packet that is new on its branch cannot use a privilege of the base."""
+    relative = f"{PACKETS_DIR}/{packet_id}.json"
+    if _commit_text(root, merge_base, relative) is not None:
+        return
+    used = _privileges_in(packet)
+    if not used:
+        return
+    found.error(
+        f"PRIVILEGE_NOT_ON_BASE: packet {packet_id} is new on this branch and uses {used}. "
+        "File the packet on the base branch first."
+    )
+
+
+def _privileges_in(packet: dict) -> str:
+    names = []
+    if packet.get("gatekeeper_packet") is True:
+        names.append("gatekeeper_packet")
+    if packet.get("architecture_change") is True:
+        names.append("architecture_change")
+    if payloadrules.size_is_waived(packet):
+        names.append("size_waiver")
+    return ", ".join(names)
 
 
 def _check_scope(
