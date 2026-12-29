@@ -39,6 +39,14 @@ class WorkflowCase(repo_fixture.RepoCopyCase):
 
 
 class CiWorkflowTest(WorkflowCase):
+    def test_workflow_installs_python_3_9_and_the_newest_version(self):
+        text = (self.root / CI).read_text(encoding="utf-8")
+        self.assertIn("actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0", text)
+        self.assertIn("3.9", text)
+        self.assertIn("3.x", text)
+        self.assertIn("name: test-min", text)
+        self.assertIn("python3.9 -m unittest discover -s tools/gatecheck -v", text)
+
     def test_missing_workflow_fails(self):
         (self.root / CI).unlink()
         self.assert_fails_with("missing .github/workflows/ci.yml")

@@ -26,6 +26,7 @@ python3 tools/gatecheck/gatecheck.py --pr
 
 Exit code 0 means the report has no failures.
 The CI job name is `ci.job_name` in the project file.
+CI runs the unit tests on Python 3.9 and on the newest Python 3.
 
 | Command | Use |
 |---|---|
