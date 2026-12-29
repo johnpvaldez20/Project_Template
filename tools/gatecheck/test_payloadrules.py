@@ -188,6 +188,28 @@ class ScopePathTest(repo_fixture.ExampleCase):
         packet = self.packet()
         packet["subsystem_scope"]["allowed_files"] = ["tools/gatecheck/gatecheck.py"]
         packet["gatekeeper_packet"] = True
+        packet["provenance"]["worker"] = dict(OWNER)
+        self.assertEqual(self.errors(packet, live=True), [])
+
+    def test_gatekeeper_packet_needs_a_gatekeeper_or_owner_worker(self):
+        packet = self.packet()
+        packet["gatekeeper_packet"] = True
+        self.assert_rejected(
+            packet,
+            "gatekeeper_packet true needs a worker with the role GATEKEEPER or OWNER",
+            live=True,
+        )
+
+    def test_gatekeeper_packet_with_a_gatekeeper_worker_passes(self):
+        packet = self.packet()
+        packet["gatekeeper_packet"] = True
+        packet["provenance"]["worker"] = {
+            "agent_id": "overseer-linus-v1",
+            "role": "GATEKEEPER",
+            "runtime": "LOCAL",
+            "host": {"kind": "OWNER_MACHINE", "name": "owner-host"},
+            "model": {"provider": "HUMAN", "name": "gatekeeper"},
+        }
         self.assertEqual(self.errors(packet, live=True), [])
 
 

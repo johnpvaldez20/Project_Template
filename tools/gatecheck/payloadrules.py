@@ -34,6 +34,7 @@ def extra_errors(payload: dict, project: dict, root: Path | None = None) -> list
     errors.extend(_lane_errors(payload, project))
     errors.extend(_provenance_errors(payload, project))
     errors.extend(_scope_errors(payload, project))
+    errors.extend(_gatekeeper_packet_role_errors(payload))
     errors.extend(_definition_path_errors(payload))
     errors.extend(_locked_plan_errors(payload, project))
     errors.extend(_family_errors(payload, project))
@@ -357,6 +358,19 @@ def _agent_errors(agent: dict, project: dict, label: str) -> list[str]:
         if not isinstance(agent_id, str) or re.fullmatch(pattern, agent_id) is None:
             errors.append(f"{label} {section} agent_id does not match {section}.agent_id_pattern")
     return errors
+
+
+def gatekeeper_packet_role_errors(payload: dict) -> list[str]:
+    """A packet with gatekeeper_packet true needs a GATEKEEPER or OWNER worker."""
+    return _gatekeeper_packet_role_errors(payload)
+
+
+def _gatekeeper_packet_role_errors(payload: dict) -> list[str]:
+    if payload.get("gate") != "PACKET" or payload.get("gatekeeper_packet") is not True:
+        return []
+    if _worker_role(payload) in PRIVILEGED_ROLES:
+        return []
+    return ["gatekeeper_packet true needs a worker with the role GATEKEEPER or OWNER"]
 
 
 def _scope_errors(payload: dict, project: dict) -> list[str]:
