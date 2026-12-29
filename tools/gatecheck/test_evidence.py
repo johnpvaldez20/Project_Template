@@ -58,8 +58,8 @@ class GitRepoCase(repo_fixture.RepoCopyCase):
     def edit_packet(self, change) -> None:
         repo_fixture.edit_json(self.root, PACKET, change)
 
-    def check(self, base: str = "main") -> gatecheck.Report:
-        return gatecheck.check_pull_request(self.root, base, None, env={})
+    def check(self, base: str = "main", head: str | None = None) -> gatecheck.Report:
+        return gatecheck.check_pull_request(self.root, base, None, env={}, head=head)
 
     def assert_pr_fails(self, fragment: str) -> None:
         failures = self.check().failures
@@ -171,6 +171,50 @@ class PullRequestTest(GitRepoCase):
         self.write("src/domain/item.md")
         self.commit("code with no plan")
         self.assert_pr_fails("no packet file docs/design/packets/PKT-0009.json for this branch")
+
+    def test_uncommitted_packet_is_not_read_from_the_work_tree(self):
+        self.git("checkout", "-q", "-b", "pkt/PKT-0002-second-record")
+        packet = repo_fixture.read_json(self.root, PACKET)
+        packet["packet_id"] = "PKT-0002"
+        packet["subsystem_scope"]["allowed_files"] = [
+            "docs/design/packets/PKT-0002.json",
+            "src/domain/second.md",
+        ]
+        packet["subsystem_scope"]["depends_on_packets"] = ["PKT-0001"]
+        self.write("src/domain/second.md")
+        self.git("add", "src/domain/second.md")
+        self.git("commit", "-q", "-m", "add the second file without the packet")
+        repo_fixture.write_json(self.root, "docs/design/packets/PKT-0002.json", packet)
+        self.assert_pr_fails("no packet file docs/design/packets/PKT-0002.json for this branch")
+
+    def test_planned_tests_are_read_from_the_head_commit(self):
+        self.git("checkout", "-q", "-b", BRANCH)
+        self.write("src/domain/item.md", "record Item\n")
+        self.commit("add the item record without the planned tests")
+        self.write("src/domain/item.md")
+        self.assert_pr_fails("REGRESSION_TEST_MISSING: the plan of PKT-0001 names item_id_present_after_save")
+
+    def test_head_option_checks_a_commit_that_is_not_checked_out(self):
+        self.git("checkout", "-q", "-b", BRANCH)
+        self.write("src/domain/item.md")
+        head = self.commit("add the item record")
+        self.git("checkout", "-q", "main")
+        report = gatecheck.check_pull_request(self.root, "main", BRANCH, env={}, head=head)
+        self.assertTrue(report.is_clean(), str(report))
+        self.assertIn(f"head_sha {head}", report.facts)
+        self.assertIn("each of the 3 planned regression tests is in the tree", report.facts)
+
+    def test_command_line_head_option(self):
+        self.git("checkout", "-q", "-b", BRANCH)
+        self.write("src/domain/item.md")
+        head = self.commit("add the item record")
+        self.git("checkout", "-q", "main")
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            code = gatecheck.main(
+                [str(self.root), "--pr", "--base", "main", "--branch", BRANCH, "--head", head]
+            )
+        self.assertEqual(code, 0, output.getvalue())
+        self.assertIn(f"head_sha {head}", output.getvalue())
 
     def test_blocked_packet_fails(self):
         def block(packet):

@@ -4,8 +4,9 @@
 
 """Measure the facts that a gate verdict records.
 
-The pull request check reads the diff from Git. It gives the head SHA,
-the base SHA, the file list, and the scope result for the packet.
+The pull request check reads the diff, the packet, the tests, and the tree
+from Git commits. It gives the head SHA, the base SHA, the file list,
+and the scope result for the packet.
 The report check reads a test report and a coverage report from CI.
 A gatekeeper copies these lines. A gatekeeper does not estimate them.
 """
@@ -54,12 +55,13 @@ def pull_request(
     base_ref: str | None = None,
     branch: str | None = None,
     env: Mapping[str, str] | None = None,
+    head: str | None = None,
 ) -> Findings:
-    """Check the commits between the base and HEAD."""
+    """Check the commits between the base and the head commit."""
     env = os.environ if env is None else env
     found = Findings()
     try:
-        _measure(found, root, project, base_ref or _default_base(env), branch, env)
+        _measure(found, root, project, base_ref or _default_base(env), branch, env, head)
     except GitError as exc:
         found.error(str(exc))
     return found
@@ -72,9 +74,10 @@ def _measure(
     base_ref: str,
     branch: str | None,
     env: Mapping[str, str],
+    head_ref: str | None,
 ) -> None:
     branch = branch or env.get("GITHUB_HEAD_REF") or _git(root, "rev-parse", "--abbrev-ref", "HEAD")
-    head = _git(root, "rev-parse", "HEAD")
+    head = _resolve_head(root, head_ref)
     base = _resolve(root, base_ref)
     merge_base = _git(root, "merge-base", head, base)
     found.fact(f"head_sha {head}")
@@ -100,6 +103,15 @@ def _resolve(root: Path, ref: str) -> str:
         return _git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
     except GitError:
         raise GitError(f"base ref {ref} does not exist. Fetch the base branch.") from None
+
+
+def _resolve_head(root: Path, head_ref: str | None) -> str:
+    if head_ref is None:
+        return _git(root, "rev-parse", "HEAD")
+    try:
+        return _git(root, "rev-parse", "--verify", "--quiet", f"{head_ref}^{{commit}}")
+    except GitError:
+        raise GitError(f"head ref {head_ref} does not exist.") from None
 
 
 def _check_fresh(found: Findings, base_ref: str, base: str, merge_base: str) -> None:
@@ -141,12 +153,12 @@ def _check_branch(
             "The owner must review this pull request."
         )
         return
-    packet = _load_packet(found, root, packet_id, merge_base)
+    packet = _load_packet(found, root, packet_id, merge_base, commits[1])
     if packet is None:
         return
     _check_scope(found, project, packet_id, packet, changed, protected)
-    locked = _locked_files(found, root, packet_id, packet)
-    _check_planned_tests(found, root, packet_id, packet, locked)
+    locked = _locked_files(found, root, packet_id, packet, commits[1])
+    _check_planned_tests(found, root, packet_id, packet, locked, commits[1])
     _check_size(found, root, project, packet_id, packet, commits)
 
 
@@ -156,18 +168,22 @@ def _packet_id(branch: str, project: dict) -> str | None:
     return match.group(1) if match else None
 
 
-def _load_packet(found: Findings, root: Path, packet_id: str, merge_base: str) -> dict | None:
-    """Read the packet from the base commit. A branch cannot widen its own scope."""
+def _load_packet(
+    found: Findings, root: Path, packet_id: str, merge_base: str, head: str
+) -> dict | None:
+    """Read the packet from the base commit. A branch cannot widen its own scope.
+
+    When the packet is new, read it from the head commit. Do not read the work tree.
+    """
     relative = f"{PACKETS_DIR}/{packet_id}.json"
-    try:
-        text = _git(root, "show", f"{merge_base}:{relative}", strip=False)
+    text = _commit_text(root, merge_base, relative)
+    if text is not None:
         found.fact(f"packet {packet_id} is read from the base commit")
-    except GitError:
-        path = root / relative
-        if not path.is_file():
+    else:
+        text = _commit_text(root, head, relative)
+        if text is None:
             found.error(f"no packet file {relative} for this branch")
             return None
-        text = path.read_text(encoding="utf-8")
         found.fact(f"packet {packet_id} is new on this branch")
     try:
         packet = payloadrules.json_object(text)
@@ -261,7 +277,9 @@ def _architecture_paths(changed: list[str], project: dict) -> list[str]:
     return [path for path in changed if any(_under(path, prefix) for prefix in prefixes)]
 
 
-def _locked_files(found: Findings, root: Path, packet_id: str, packet: dict) -> list[str] | None:
+def _locked_files(
+    found: Findings, root: Path, packet_id: str, packet: dict, head: str
+) -> list[str] | None:
     """Print one hash of the locked tests of the head commit.
 
     Return the paths of those files. Return None when the packet names no test_paths.
@@ -272,7 +290,7 @@ def _locked_files(found: Findings, root: Path, packet_id: str, packet: dict) -> 
     if not paths:
         found.fact(f"packet {packet_id} names no test_paths. Its tests are not locked.")
         return None
-    entries = _tree_entries(root, paths)
+    entries = _tree_entries(root, paths, head)
     found.fact(f"test_files {len(entries)}")
     if not entries:
         found.error(
@@ -285,20 +303,25 @@ def _locked_files(found: Findings, root: Path, packet_id: str, packet: dict) -> 
     return [path for path, _mode, _blob in entries]
 
 
-def _tree_entries(root: Path, paths: list[str]) -> list[tuple[str, str, str]]:
-    """Return the path, the mode, and the blob id of each file under the paths at HEAD."""
-    text = _git(root, "ls-tree", "-r", "-z", "HEAD", "--", *paths, strip=False)
+def _tree_entries(root: Path, paths: list[str], head: str) -> list[tuple[str, str, str]]:
+    """Return the path, the mode, and the blob id of each file under the paths at the head."""
+    text = _git(root, "ls-tree", "-r", "-z", head, "--", *paths, strip=False)
     entries: set[tuple[str, str, str]] = set()
     for row in text.split("\0"):
-        head, _tab, path = row.partition("\t")
-        fields = head.split(" ")
+        meta, _tab, path = row.partition("\t")
+        fields = meta.split(" ")
         if path and len(fields) == 3 and fields[1] == "blob":
             entries.add((path, fields[0], fields[2]))
     return sorted(entries)
 
 
 def _check_planned_tests(
-    found: Findings, root: Path, packet_id: str, packet: dict, locked: list[str] | None
+    found: Findings,
+    root: Path,
+    packet_id: str,
+    packet: dict,
+    locked: list[str] | None,
+    head: str,
 ) -> None:
     """Each test that the plan names must be in the tree by name.
 
@@ -308,7 +331,7 @@ def _check_planned_tests(
     if not names:
         return
     where = "product file" if locked is None else "file under test_paths"
-    text = "\n".join(_tree_text(root, locked))
+    text = "\n".join(_tree_text(root, head, locked))
     missing = [name for name in names if not _has_word(text, name)]
     for name in missing:
         found.error(
@@ -320,17 +343,34 @@ def _check_planned_tests(
         found.fact(f"each of the {len(names)} planned regression tests is in the {place}")
 
 
-def _tree_text(root: Path, only: list[str] | None = None) -> list[str]:
-    """Return the text of each product file, or of each listed file."""
+def _tree_text(root: Path, head: str, only: list[str] | None = None) -> list[str]:
+    """Return the text of each product file, or of each listed file, at the head commit."""
     texts: list[str] = []
-    for relative in repofiles.list_files(root) if only is None else only:
+    for relative in _commit_files(root, head) if only is None else only:
         if only is None and relative.startswith(NOT_PRODUCT_PREFIXES):
             continue
-        try:
-            texts.append((root / relative).read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError):
-            continue
+        text = _commit_text(root, head, relative)
+        if text is not None:
+            texts.append(text)
     return texts
+
+
+def _commit_files(root: Path, commit: str) -> list[str]:
+    """Return each file path in the tree of one commit."""
+    text = _git(root, "ls-tree", "-r", "--name-only", "-z", commit, strip=False)
+    return [item for item in text.split("\0") if item]
+
+
+def _commit_text(root: Path, commit: str, relative: str) -> str | None:
+    """Return the UTF-8 text of one path at one commit. Return None when Git cannot read it."""
+    try:
+        raw = _git_bytes(root, "show", f"{commit}:{relative}")
+    except GitError:
+        return None
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def _has_word(text: str, name: str) -> bool:
@@ -343,6 +383,11 @@ def _under(path: str, prefix: str) -> bool:
 
 
 def _git(root: Path, *args: str, strip: bool = True) -> str:
+    text = _git_bytes(root, *args).decode("utf-8", "surrogateescape")
+    return text.strip() if strip else text
+
+
+def _git_bytes(root: Path, *args: str) -> bytes:
     try:
         done = subprocess.run(
             ["git", "-C", str(root), *args],
@@ -355,8 +400,7 @@ def _git(root: Path, *args: str, strip: bool = True) -> str:
     if done.returncode != 0:
         detail = done.stderr.decode("utf-8", "replace").strip()
         raise GitError(f"git {args[0]} failed: {detail}")
-    text = done.stdout.decode("utf-8", "surrogateescape")
-    return text.strip() if strip else text
+    return done.stdout
 
 
 def reports(root: Path, project: dict) -> Findings:

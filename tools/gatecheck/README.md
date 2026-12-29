@@ -33,7 +33,7 @@ CI runs the unit tests on Python 3.9 and on the newest Python 3.
 | `gatecheck.py` | Check the full repository. |
 | `architecture.py` | Check the catalog, the packets, and the import direction only. |
 | `gatecheck.py --payload FILE` | Check one or more gate payloads in files. |
-| `gatecheck.py --pr` | Check the commits between the base branch and `HEAD`. |
+| `gatecheck.py --pr` | Check the commits between the base branch and the head commit. |
 | `gatecheck.py --evidence` | Check the test report and the coverage report in `ci.evidence`. |
 | `gatecheck.py --spdx-only` | Check the SPDX headers only. |
 | `gatecheck.py --stats FILE` | Count the verdicts in saved payload files. |
@@ -111,12 +111,16 @@ python3 tools/gatecheck/gatecheck.py --pr
 
 The base is `origin/$GITHUB_BASE_REF`, then `origin/main`. `--base` sets another ref.
 The branch is `$GITHUB_HEAD_REF`, then the current branch. `--branch` sets another name.
+The head is `HEAD`. `--head` sets another commit. A job can check a commit that is not checked out.
+The check reads the packet, the tests, and the tree from that head commit with Git.
+It does not read the work tree.
 The check prints the head SHA, the base SHA, and each modified file.
 It fails when the base branch moved.
 On a `pkt/<id>-<slug>` branch, it reads the packet file from the base commit.
+When the packet is new, it reads the packet file from the head commit.
 It fails on a file outside `allowed_files`.
 It fails on a protected path without a gatekeeper packet.
-It fails when a planned regression test is not in the tree.
+It fails when a planned regression test is not in the tree of the head commit.
 For a packet with `test_paths`, it prints `tests_hash`: one hash of the locked tests on the head commit.
 It then fails when no file is under those paths.
 It prints `lines_changed`: the lines that the branch adds and removes outside `test_paths`.
