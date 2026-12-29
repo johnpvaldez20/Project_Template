@@ -533,10 +533,13 @@ A cancelled run cannot be the red run.
 The `scope` check runs `python3 tools/gatecheck/gatecheck.py --pr`.
 It prints the head SHA, the base SHA, and the file list.
 It fails when the base branch moved.
+It reads the packet, the tests, and the tree from the head commit with Git.
+`--head` names a commit that is not checked out.
 On a `pkt/` branch, it reads the packet file from the base commit.
+When the packet is new, it reads the packet file from the head commit.
 It fails on a file outside `allowed_files`.
 It fails on a protected path without a gatekeeper packet.
-It fails when a planned regression test is not in the tree.
+It fails when a planned regression test is not in the tree of the head commit.
 For a packet with `test_paths`, it prints `tests_hash`.
 It then fails when no file is under those paths.
 It then fails when a planned regression test is not in a file under those paths.
@@ -655,7 +658,7 @@ Run the commands in `ci.check_commands`.
 | `python3 tools/gatecheck/gatecheck.py` | Check the full repository. |
 | `python3 tools/gatecheck/architecture.py` | Check the catalog, the packets, and the import direction. |
 | `python3 tools/gatecheck/gatecheck.py --payload <file>` | Check one or more gate payloads. |
-| `python3 tools/gatecheck/gatecheck.py --pr` | Check the branch against its base before a push. |
+| `python3 tools/gatecheck/gatecheck.py --pr` | Check the head commit against its base before a push. |
 | `python3 tools/gatecheck/gatecheck.py --evidence` | Check the test report and the coverage report. |
 | `python3 tools/gatecheck/gatecheck.py --stats <file>` | Count the verdicts in saved payloads for each worker role and each model family. |
 | `python3 tools/gatecheck/router.py` | Print the lane for each packet that is ready. `--apply` writes the lane labels. |
