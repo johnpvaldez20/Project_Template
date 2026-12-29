@@ -22,6 +22,7 @@ from typing import Any
 
 import deferred
 import importscan
+from paths import PACKETS_DIR
 
 _UC_ID = re.compile(r"^UC-[0-9]{2,}$")
 _TEST_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:[.:][A-Za-z_][A-Za-z0-9_]*)*$")
@@ -668,7 +669,7 @@ def _own_packet(path: str, payload: dict) -> bool:
     packet_id = payload.get("packet_id")
     if not isinstance(packet_id, str):
         return False
-    return path.rstrip("/") == f"docs/design/packets/{packet_id}.json"
+    return path.rstrip("/") == f"{PACKETS_DIR}/{packet_id}.json"
 
 
 def _under(path: str, prefix: str) -> bool:
