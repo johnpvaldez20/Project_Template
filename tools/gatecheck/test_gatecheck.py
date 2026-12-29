@@ -262,6 +262,21 @@ class SchemaValidatorTest(unittest.TestCase):
         ok, _errors = schema_validate.validate(1, {"type": "integer"})
         self.assertTrue(ok)
 
+    def test_pattern_dollar_rejects_a_final_newline(self):
+        schema = {"type": "string", "pattern": "^[0-9a-f]{40}$"}
+        sha = "a" * 40
+        ok, errors = schema_validate.validate(sha, schema)
+        self.assertTrue(ok, errors)
+        ok, _errors = schema_validate.validate(sha + "\n", schema)
+        self.assertFalse(ok)
+
+    def test_pattern_classes_are_ascii(self):
+        schema = {"type": "string", "pattern": r"^\d+$"}
+        ok, errors = schema_validate.validate("12", schema)
+        self.assertTrue(ok, errors)
+        ok, _errors = schema_validate.validate("١٢", schema)
+        self.assertFalse(ok)
+
 
 class PacketFileTest(repo_fixture.RepoCopyCase):
     PACKET = "docs/design/packets/PKT-0001.json"
