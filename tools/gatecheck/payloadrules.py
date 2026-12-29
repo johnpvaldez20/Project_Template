@@ -707,16 +707,20 @@ def _walk_commands(node: Any) -> list[str]:
 
     def walk(current: Any) -> None:
         if isinstance(current, dict):
-            for key, value in current.items():
-                if key == "command" and isinstance(value, str):
-                    found.append(value)
-                elif key == "commands" and isinstance(value, list):
-                    found.extend(item for item in value if isinstance(item, str))
-                else:
-                    walk(value)
+            _collect_command_fields(current, found, walk)
         elif isinstance(current, list):
             for item in current:
                 walk(item)
 
     walk(node)
     return found
+
+
+def _collect_command_fields(current: dict, found: list[str], walk) -> None:
+    for key, value in current.items():
+        if key == "command" and isinstance(value, str):
+            found.append(value)
+        elif key == "commands" and isinstance(value, list):
+            found.extend(item for item in value if isinstance(item, str))
+        else:
+            walk(value)

@@ -80,7 +80,7 @@ The `--evidence` option reads the two reports. Add it as a check when the projec
 |---|---|
 | `toolchain.language` | Language id recorded on a Gate 2 payload. `undecided` is allowed. |
 | `toolchain.pin_file` | Pin file path, or `null` when no pin exists. The pin file is a protected path. |
-| `policy.max_cyclomatic_complexity` | Gate 2 PASS fails above this number. |
+| `policy.max_cyclomatic_complexity` | Gate 2 PASS fails above this number. The count rule is in `GOVERNANCE_LINUS.md` section 2. |
 | `policy.coverage_floor_percent` | Gate 3 approval fails below this number unless a waiver is granted. The `--evidence` check uses the same number. |
 | `policy.forbidden_constructs` | Text that the project forbids. Each entry has `id`, `pattern`, `paths`, and `reason`. `extensions` is optional. The checker fails on each line that matches. |
 | `policy.gate2_round_limit` | Optional. The Gate 2 review round at which a `REJECT_AND_REVERT` must order `MOVE_LANE` or `RETURN_TO_GATE1`. `null` is no limit. |

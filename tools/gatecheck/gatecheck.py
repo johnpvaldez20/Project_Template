@@ -400,38 +400,68 @@ def _packet_graph(root: Path, packets: list[tuple[Path, dict]], report: Report) 
         if isinstance(payload.get("packet_id"), str)
     ]
     for path, payload in packets:
-        stem = path.stem
-        packet_id = payload.get("packet_id")
-        if stem == packet_id:
-            report.pass_(f"{_rel(root, path)} packet_id matches file name")
-        else:
-            report.fail(f"{_rel(root, path)}: packet_id {packet_id!r} does not match file name {stem!r}")
-        for dep in _depends(payload):
-            if dep == packet_id:
-                report.fail(f"{_rel(root, path)}: depends on itself")
-            elif dep not in known:
-                report.fail(f"{_rel(root, path)}: depends_on_packets names unknown packet {dep}")
+        _packet_name_errors(root, path, payload, report)
+        _packet_dep_errors(root, path, payload, known, report)
     _cycles(root, packets, report)
+    conflicts = _scope_conflicts(root, packets, report)
+    if conflicts == 0 and len(packets) > 1:
+        report.pass_(f"{len(packets)} packets have disjoint or dependency-ordered scopes")
+
+
+def _packet_name_errors(root: Path, path: Path, payload: dict, report: Report) -> None:
+    stem = path.stem
+    packet_id = payload.get("packet_id")
+    if stem == packet_id:
+        report.pass_(f"{_rel(root, path)} packet_id matches file name")
+        return
+    report.fail(f"{_rel(root, path)}: packet_id {packet_id!r} does not match file name {stem!r}")
+
+
+def _packet_dep_errors(
+    root: Path, path: Path, payload: dict, known: list, report: Report
+) -> None:
+    packet_id = payload.get("packet_id")
+    for dep in _depends(payload):
+        if dep == packet_id:
+            report.fail(f"{_rel(root, path)}: depends on itself")
+        elif dep not in known:
+            report.fail(f"{_rel(root, path)}: depends_on_packets names unknown packet {dep}")
+
+
+def _scope_conflicts(root: Path, packets: list[tuple[Path, dict]], report: Report) -> int:
     ordered = _ancestors(packets)
     conflicts = 0
     for index, (path_a, left) in enumerate(packets):
         for path_b, right in packets[index + 1 :]:
-            id_a = left.get("packet_id")
-            id_b = right.get("packet_id")
-            if not isinstance(id_a, str) or not isinstance(id_b, str):
-                continue
-            if id_b in ordered.get(id_a, set()) or id_a in ordered.get(id_b, set()):
-                continue
-            for file_a in _allowed(left):
-                for file_b in _allowed(right):
-                    if paths_overlap(file_a, file_b):
-                        conflicts += 1
-                        report.fail(
-                            f"{_rel(root, path_a)} and {_rel(root, path_b)} "
-                            f"both claim {file_a!r} / {file_b!r} without a declared dependency"
-                        )
-    if conflicts == 0 and len(packets) > 1:
-        report.pass_(f"{len(packets)} packets have disjoint or dependency-ordered scopes")
+            conflicts += _pair_conflicts(root, path_a, left, path_b, right, ordered, report)
+    return conflicts
+
+
+def _pair_conflicts(
+    root: Path,
+    path_a: Path,
+    left: dict,
+    path_b: Path,
+    right: dict,
+    ordered: dict[str, set[str]],
+    report: Report,
+) -> int:
+    id_a = left.get("packet_id")
+    id_b = right.get("packet_id")
+    if not isinstance(id_a, str) or not isinstance(id_b, str):
+        return 0
+    if id_b in ordered.get(id_a, set()) or id_a in ordered.get(id_b, set()):
+        return 0
+    conflicts = 0
+    for file_a in _allowed(left):
+        for file_b in _allowed(right):
+            if paths_overlap(file_a, file_b):
+                conflicts += 1
+                report.fail(
+                    f"{_rel(root, path_a)} and {_rel(root, path_b)} "
+                    f"both claim {file_a!r} / {file_b!r} without a declared dependency"
+                )
+    return conflicts
 
 
 def _ancestors(packets: list[tuple[Path, dict]]) -> dict[str, set[str]]:
