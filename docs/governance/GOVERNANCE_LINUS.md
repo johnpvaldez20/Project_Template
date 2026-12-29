@@ -554,7 +554,11 @@ The `scope` check prints `lines_changed` for a packet branch.
 It fails with `PACKET_TOO_LARGE` when the branch is above a limit of `policy.packet_limits`.
 It reads `size_waiver` from the packet file of the base commit.
 A branch with another name is not a packet branch.
-It gets no gate verdict. Only the owner merges it.
+While the project identity is the placeholder, that branch gets a notice.
+After adoption, that branch fails with `NOT_A_PACKET_BRANCH` unless it matches `scope.other_branches`.
+Each `scope.other_branches` entry has a `pattern` and `allowed_files`, or `revert_only` true.
+A `revert_only` branch passes only when its diff is the exact inverse of one commit on the base branch.
+A permitted other branch gets no gate verdict. Only the owner merges it.
 
 Each action in a workflow is pinned to a full commit SHA.
 Each workflow has a `permissions` block.

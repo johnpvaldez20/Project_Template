@@ -61,6 +61,10 @@ class GitRepoCase(repo_fixture.RepoCopyCase):
     def check(self, base: str = "main", head: str | None = None) -> gatecheck.Report:
         return gatecheck.check_pull_request(self.root, base, None, env={}, head=head)
 
+    def append(self, relative: str, text: str) -> None:
+        path = self.root / relative
+        path.write_text(path.read_text(encoding="utf-8") + text, encoding="utf-8")
+
     def assert_pr_fails(self, fragment: str) -> None:
         failures = self.check().failures
         self.assertTrue(
@@ -117,7 +121,7 @@ class PullRequestTest(GitRepoCase):
     def test_protected_file_needs_a_gatekeeper_packet(self):
         self._base_scope([".github/workflows/ci.yml"])
         self.git("checkout", "-q", "-b", BRANCH)
-        self._append(".github/workflows/ci.yml", "# changed\n")
+        self.append(".github/workflows/ci.yml", "# changed\n")
         self.commit("change the workflow")
         self.assert_pr_fails("PROTECTED_PATH: .github/workflows/ci.yml needs a packet with gatekeeper_packet true")
 
@@ -129,7 +133,7 @@ class PullRequestTest(GitRepoCase):
         self.edit_packet(mark)
         self.commit("set a gatekeeper packet with a planner worker")
         self.git("checkout", "-q", "-b", BRANCH)
-        self._append(".github/workflows/ci.yml", "# changed\n" + "# " + TESTS.replace("\n", " ") + "\n")
+        self.append(".github/workflows/ci.yml", "# changed\n" + "# " + TESTS.replace("\n", " ") + "\n")
         self.commit("change the workflow")
         self.assert_pr_fails(
             "gatekeeper_packet true needs a worker with the role GATEKEEPER or OWNER"
@@ -138,7 +142,7 @@ class PullRequestTest(GitRepoCase):
     def test_gatekeeper_packet_can_change_a_protected_file(self):
         self._base_scope([".github/workflows/ci.yml"], gatekeeper_packet=True)
         self.git("checkout", "-q", "-b", BRANCH)
-        self._append(".github/workflows/ci.yml", "# changed\n" + "# " + TESTS.replace("\n", " ") + "\n")
+        self.append(".github/workflows/ci.yml", "# changed\n" + "# " + TESTS.replace("\n", " ") + "\n")
         self.commit("change the workflow")
         report = self.check()
         self.assertFalse(any("PROTECTED_PATH" in line for line in report.failures), str(report))
@@ -148,7 +152,7 @@ class PullRequestTest(GitRepoCase):
     def test_architecture_path_needs_an_architecture_packet(self):
         self._base_scope(["docs/design/ARCHITECTURE.md"])
         self.git("checkout", "-q", "-b", BRANCH)
-        self._append("docs/design/ARCHITECTURE.md", "\nOne more line.\n")
+        self.append("docs/design/ARCHITECTURE.md", "\nOne more line.\n")
         self.commit("change the architecture page")
         self.assert_pr_fails("docs/design/ARCHITECTURE.md is an architecture path")
 
@@ -200,7 +204,7 @@ class PullRequestTest(GitRepoCase):
     def test_packet_on_the_base_can_keep_a_privilege(self):
         self._base_scope([".github/workflows/ci.yml"], gatekeeper_packet=True)
         self.git("checkout", "-q", "-b", BRANCH)
-        self._append(".github/workflows/ci.yml", "# changed\n" + "# " + TESTS.replace("\n", " ") + "\n")
+        self.append(".github/workflows/ci.yml", "# changed\n" + "# " + TESTS.replace("\n", " ") + "\n")
         self.commit("change the workflow")
         report = self.check()
         self.assertFalse(any("PRIVILEGE_NOT_ON_BASE" in line for line in report.failures), str(report))
@@ -282,7 +286,7 @@ class PullRequestTest(GitRepoCase):
 
     def test_branch_that_is_not_a_packet_branch_passes_with_a_notice(self):
         self.git("checkout", "-q", "-b", "chore/update-readme")
-        self._append("README.md", "\nOne more line.\n")
+        self.append("README.md", "\nOne more line.\n")
         self.commit("update the readme")
         report = self.check()
         self.assertTrue(report.is_clean(), str(report))
@@ -351,9 +355,71 @@ class PullRequestTest(GitRepoCase):
         self.edit_packet(widen)
         self.commit("set the plan on main")
 
-    def _append(self, relative: str, text: str) -> None:
-        path = self.root / relative
-        path.write_text(path.read_text(encoding="utf-8") + text, encoding="utf-8")
+class OtherBranchTest(GitRepoCase):
+    """After adoption, a branch that is not a packet branch follows scope.other_branches."""
+
+    def adopt(self, other_branches: list | None = None) -> None:
+        def apply(project):
+            project["project"].update(
+                name="Widget",
+                full_name="Widget service",
+                repository="example/widget",
+                owner_login="example-owner",
+            )
+            if other_branches is not None:
+                project["scope"]["other_branches"] = other_branches
+
+        repo_fixture.edit_json(self.root, ".governance/project.json", apply)
+        self.commit("adopt the project")
+
+    def test_adopted_branch_with_another_name_fails(self):
+        self.adopt()
+        self.git("checkout", "-q", "-b", "chore/update-readme")
+        self.append("README.md", "\nOne more line.\n")
+        self.commit("update the readme")
+        self.assert_pr_fails("NOT_A_PACKET_BRANCH")
+
+    def test_listed_other_branch_stays_in_its_allowed_files(self):
+        self.adopt([{"pattern": "^chore/", "allowed_files": ["README.md"]}])
+        self.git("checkout", "-q", "-b", "chore/update-readme")
+        self.append("README.md", "\nOne more line.\n")
+        self.commit("update the readme")
+        report = self.check()
+        self.assertTrue(report.is_clean(), str(report))
+
+    def test_listed_other_branch_cannot_leave_its_allowed_files(self):
+        self.adopt([{"pattern": "^chore/", "allowed_files": ["README.md"]}])
+        self.git("checkout", "-q", "-b", "chore/update-readme")
+        self.write("src/domain/item.md")
+        self.commit("change a file outside the other-branch list")
+        self.assert_pr_fails("SCOPE_VIOLATION: src/domain/item.md")
+
+    def test_revert_only_branch_passes_for_the_exact_inverse(self):
+        self.write("src/domain/item.md")
+        self.commit("add the item record on main")
+        self.adopt([{"pattern": "^revert/", "revert_only": True}])
+        self.git("checkout", "-q", "-b", "revert/item-record")
+        (self.root / "src/domain/item.md").unlink()
+        self.commit("revert the item record")
+        report = self.check()
+        self.assertTrue(report.is_clean(), str(report))
+
+    def test_revert_only_branch_fails_when_the_diff_is_not_an_inverse(self):
+        self.write("src/domain/item.md")
+        self.commit("add the item record on main")
+        self.adopt([{"pattern": "^revert/", "revert_only": True}])
+        self.git("checkout", "-q", "-b", "revert/item-record")
+        self.write("src/domain/item.md", "changed\n")
+        self.commit("change the item record")
+        self.assert_pr_fails("REVERT_NOT_INVERSE")
+
+    def test_template_keeps_the_notice_for_another_branch_name(self):
+        self.git("checkout", "-q", "-b", "chore/update-readme")
+        self.append("README.md", "\nOne more line.\n")
+        self.commit("update the readme")
+        report = self.check()
+        self.assertTrue(report.is_clean(), str(report))
+        self.assertTrue(any("is not a packet branch" in line for line in report.facts))
 
 
 class LockedTestsTest(GitRepoCase):

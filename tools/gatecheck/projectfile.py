@@ -24,6 +24,7 @@ OPTIONAL_BLOCKS = ("fleet",)
 OPTIONAL_VALUES = {
     "hosts": ("local_engines",),
     "policy": ("gate2_round_limit", "locked_tests", "model_independence", "packet_limits"),
+    "scope": ("other_branches",),
 }
 
 _LAYER_NAME = re.compile(r"^[a-z][a-z0-9-]*$")
@@ -125,6 +126,7 @@ def semantic_errors(project: dict) -> list[str]:
         + _protection_errors(project)
         + _ledger_errors(project)
         + fleet_errors(project)
+        + _other_branch_errors(project)
         + _identity_errors(project)
     )
 
@@ -133,12 +135,32 @@ def _pattern_errors(project: dict) -> list[str]:
     groups = {
         "scope.protected_path_patterns": project["scope"]["protected_path_patterns"],
         "scope.amendment_path_patterns": project["scope"]["amendment_path_patterns"],
+        "scope.other_branches": [
+            item["pattern"]
+            for item in project["scope"].get("other_branches", [])
+            if isinstance(item, dict) and isinstance(item.get("pattern"), str)
+        ],
         "gatekeeper.agent_id_pattern": [project["gatekeeper"]["agent_id_pattern"]],
         "owner.agent_id_pattern": [project["owner"]["agent_id_pattern"]],
     }
     errors: list[str] = []
     for label, patterns in groups.items():
         errors.extend(_regex_list_errors(label, patterns))
+    return errors
+
+
+def _other_branch_errors(project: dict) -> list[str]:
+    """Each other-branch entry has allowed_files, or revert_only, and not both."""
+    errors: list[str] = []
+    for index, item in enumerate(project["scope"].get("other_branches", [])):
+        if not isinstance(item, dict):
+            continue
+        has_files = "allowed_files" in item
+        revert_only = item.get("revert_only") is True
+        if has_files == revert_only:
+            errors.append(
+                f"scope.other_branches[{index}] needs allowed_files, or revert_only true"
+            )
     return errors
 
 

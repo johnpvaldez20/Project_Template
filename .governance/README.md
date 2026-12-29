@@ -51,6 +51,7 @@ A template has no language, no pin file, no scanner, no report, and no forbidden
 | `scope.allowed_top_level` | Top-level names that may exist in the repository. A file that Git ignores does not count. |
 | `scope.protected_path_patterns` | Paths that need `gatekeeper_packet` true, or a gatekeeper or owner worker on a verdict. The patterns must cover the gate documents, the schemas, the examples, the workflows, the project file, `CODEOWNERS`, and `tools/gatecheck/`. |
 | `scope.amendment_path_patterns` | Packet files and the ledger of deferred work. A worker may name only its own packet file. |
+| `scope.other_branches` | Optional. Branches that are not packet branches. Each entry has `pattern` and `allowed_files`, or `revert_only` true. After adoption, a branch with another name fails with `NOT_A_PACKET_BRANCH`. A `revert_only` branch passes only when its diff is the exact inverse of one commit on the base branch. The template keeps a notice while its identity is the placeholder. |
 | `verification.command_prefixes` | Allowed starts of a verification command. |
 | `lane.local_only_requires` | Capabilities that force lane runtime `LOCAL`. |
 

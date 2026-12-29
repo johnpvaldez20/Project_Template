@@ -89,6 +89,11 @@
           "type": "array",
           "uniqueItems": true,
           "items": { "$ref": "#/$defs/regex" }
+        },
+        "other_branches": {
+          "type": "array",
+          "description": "Optional. Branches that are not packet branches. Each entry has a pattern and allowed_files, or revert_only true. After adoption, a branch with another name fails.",
+          "items": { "$ref": "#/$defs/other_branch" }
         }
       }
     },
@@ -505,6 +510,24 @@
       "type": "string",
       "pattern": "^[A-Za-z0-9._][A-Za-z0-9._/-]*/$",
       "description": "A repository-relative directory. It ends with /."
+    },
+    "other_branch": {
+      "type": "object",
+      "required": ["pattern"],
+      "additionalProperties": false,
+      "properties": {
+        "pattern": { "$ref": "#/$defs/regex" },
+        "allowed_files": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "common.schema.json#/$defs/scope_path" }
+        },
+        "revert_only": {
+          "type": "boolean",
+          "const": true
+        }
+      }
     }
   }
 }

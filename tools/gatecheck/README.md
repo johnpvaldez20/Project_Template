@@ -129,6 +129,9 @@ For a packet with `test_paths`, it prints `tests_hash`: one hash of the locked t
 It then fails when no file is under those paths.
 It prints `lines_changed`: the lines that the branch adds and removes outside `test_paths`.
 It fails when the branch is above a limit of `policy.packet_limits` and the packet has no `size_waiver`.
+While the identity is the placeholder, a branch that is not a packet branch gets a notice.
+After adoption, that branch fails with `NOT_A_PACKET_BRANCH` unless it matches `scope.other_branches`.
+A `revert_only` branch passes only when its diff is the exact inverse of one commit on the base branch.
 
 ## What it checks
 
@@ -168,6 +171,7 @@ It fails when the branch is above a limit of `policy.packet_limits` and the pack
 32. With a fleet, the coder agrees with one lane, and that lane can take the packet.
 33. With `policy.gate2_round_limit`, a Gate 2 reject at the limit moves the packet or returns it to Gate 1.
 34. A packet with `gatekeeper_packet` true has a worker with the role GATEKEEPER or OWNER.
+35. After adoption, a branch that is not a packet branch matches `scope.other_branches`, or it fails.
 
 ## Modules
 
