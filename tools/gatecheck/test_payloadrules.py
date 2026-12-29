@@ -552,6 +552,38 @@ class SizeLimitTest(repo_fixture.ExampleCase):
         packet["data_contracts"]["definitions"][0]["path"] = "src/domain/a.md"
         self.assert_rejected(packet, "allowed_files has 2 entries", live=True, values=limits(1))
 
+    def test_file_limit_does_not_count_test_paths(self):
+        payload = self.plan("gate1-pass", 2)
+        payload["subsystem_scope"]["allowed_files"].append("docs/design/tests/")
+        payload["verification_plan"]["test_paths"] = ["docs/design/tests/"]
+        payload["tests"] = {
+            "hash": "0f1e2d3c4b5a6978" * 4,
+            "red_run": {
+                "head_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "command": "python3 -m unittest discover -s tools/gatecheck -v",
+                "exit_code": 1,
+                "run_url": "https://github.com/replace-me/project/actions/runs/1",
+            },
+            "author": {
+                "agent_id": "qa-example-01",
+                "role": "QA",
+                "runtime": "CLOUD",
+                "host": {"kind": "CURSOR_CLOUD", "name": "worker-host"},
+                "model": {"provider": "OTHER", "name": "qa"},
+            },
+        }
+        self.assertEqual(self.errors(payload, values=limits(2)), [])
+
+    def test_directory_entry_outside_test_paths_fails_when_max_files_is_set(self):
+        payload = self.plan("gate1-pass", 1)
+        payload["subsystem_scope"]["allowed_files"] = ["docs/design/"]
+        payload["data_contracts"]["definitions"][0]["path"] = "docs/design/item-1.md"
+        self.assert_rejected(
+            payload,
+            "allowed_files names the directory docs/design/ outside test_paths",
+            values=limits(2),
+        )
+
 
 ENGINES = {"hosts": {"local_engines": ["LLAMA_CPP"]}}
 

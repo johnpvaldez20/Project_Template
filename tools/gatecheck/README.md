@@ -129,6 +129,7 @@ For a packet with `test_paths`, it prints `tests_hash`: one hash of the locked t
 It then fails when no file is under those paths.
 It prints `lines_changed`: the lines that the branch adds and removes outside `test_paths`.
 It fails when the branch is above a limit of `policy.packet_limits` and the packet has no `size_waiver`.
+It fails with `BINARY_FILE` when a binary file is not named exactly in `allowed_files`.
 While the identity is the placeholder, a branch that is not a packet branch gets a notice.
 After adoption, that branch fails with `NOT_A_PACKET_BRANCH` unless it matches `scope.other_branches`.
 A `revert_only` branch passes only when its diff is the exact inverse of one commit on the base branch.
@@ -166,12 +167,15 @@ A `revert_only` branch passes only when its diff is the exact inverse of one com
 27. The ledger of deferred work matches its schema. An item is not also a packet file.
 28. Each deferred item of a packet is in the ledger, or it is a packet file.
 29. A final plan and a packet branch are in the limits of `policy.packet_limits`, or the packet has a `size_waiver`.
+    Gate 1 counts the `allowed_files` entries outside `test_paths`.
+    With `max_files` set, a directory entry outside `test_paths` is an error.
 30. With a fleet, the three gates have three model families. No coder lane has the family of a gate.
 31. With a fleet, the author of a verdict has the family of its gate, or the author is the owner.
 32. With a fleet, the coder agrees with one lane, and that lane can take the packet.
 33. With `policy.gate2_round_limit`, a Gate 2 reject at the limit moves the packet or returns it to Gate 1.
 34. A packet with `gatekeeper_packet` true has a worker with the role GATEKEEPER or OWNER.
 35. After adoption, a branch that is not a packet branch matches `scope.other_branches`, or it fails.
+36. A binary file is in `allowed_files` by its exact name, or the `scope` check fails with `BINARY_FILE`.
 
 ## Modules
 
