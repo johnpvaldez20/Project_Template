@@ -63,6 +63,7 @@ The checker fails when a row is missing.
 | `gate3-merge-approved-with-failed-ci` | Approval with CI failure |
 | `gate3-merge-approved-without-ci-run` | Approval with CI missing |
 | `gate3-abbreviated-sha` | Short SHA |
+| `gate3-head-sha-with-a-final-newline` | Head SHA has a final newline |
 | `gate3-ci-run-for-different-commit` | CI head differs from the pull request head |
 | `gate3-merge-approved-with-ignored-tests` | Ignored tests on approval |
 | `gate3-merge-approved-regression-test-not-red` | Red run exit code is 0 |

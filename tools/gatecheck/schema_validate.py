@@ -6,6 +6,7 @@
 
 No third-party packages. The subset covers the keywords in
 docs/governance/schemas/. A keyword outside that set is an error.
+A pattern uses ASCII classes. `$` matches only the end of the text.
 """
 
 from __future__ import annotations
@@ -61,6 +62,30 @@ _DATE_TIME = re.compile(
     r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$"
 )
 _URI = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:[^\s]+$")
+
+
+def _schema_pattern(pattern: str) -> str:
+    """Return a pattern in which `$` matches only the end of the text."""
+    out: list[str] = []
+    index = 0
+    in_class = False
+    while index < len(pattern):
+        char = pattern[index]
+        if char == "\\" and index + 1 < len(pattern):
+            out.append(pattern[index : index + 2])
+            index += 2
+            continue
+        if char == "[" and not in_class:
+            in_class = True
+        elif char == "]" and in_class:
+            in_class = False
+        elif char == "$" and not in_class:
+            out.append(r"\Z")
+            index += 1
+            continue
+        out.append(char)
+        index += 1
+    return "".join(out)
 
 
 def json_equal(left: Any, right: Any) -> bool:
@@ -190,7 +215,9 @@ class SchemaSet:
             errors.append(f"{path}: shorter than {schema['minLength']}")
         if "maxLength" in schema and len(instance) > schema["maxLength"]:
             errors.append(f"{path}: longer than {schema['maxLength']}")
-        if "pattern" in schema and re.search(schema["pattern"], instance) is None:
+        if "pattern" in schema and re.search(
+            _schema_pattern(schema["pattern"]), instance, flags=re.ASCII
+        ) is None:
             errors.append(f"{path}: does not match pattern")
         if "format" in schema:
             fmt = schema["format"]
