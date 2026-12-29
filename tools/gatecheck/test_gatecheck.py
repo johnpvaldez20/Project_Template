@@ -6,12 +6,16 @@
 Run: python3 -m unittest discover -s tools/gatecheck -v
 """
 
+from __future__ import annotations
+
 import copy
+import io
 import json
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import architecture
 import gatecheck
@@ -19,6 +23,25 @@ import projectfile
 import repo_fixture
 import repofiles
 import schema_validate
+
+
+class VersionGuardTest(unittest.TestCase):
+    def test_require_python_rejects_an_old_interpreter(self):
+        with self.assertRaises(SystemExit) as caught:
+            gatecheck.require_python((3, 8))
+        self.assertEqual(caught.exception.code, 2)
+
+    def test_require_python_accepts_the_minimum(self):
+        gatecheck.require_python((3, 9))
+
+    def test_main_stops_on_an_old_interpreter(self):
+        stderr = io.StringIO()
+        with mock.patch.object(gatecheck.sys, "version_info", (3, 8, 0)):
+            with mock.patch.object(gatecheck.sys, "stderr", stderr):
+                with self.assertRaises(SystemExit) as caught:
+                    gatecheck.main([])
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("Python 3.9", stderr.getvalue())
 
 
 class ReportTest(unittest.TestCase):
