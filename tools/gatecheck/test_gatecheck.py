@@ -696,6 +696,30 @@ class FleetProjectTest(repo_fixture.RepoCopyCase):
         self.assertNotIn("fleet", project)
         self.assert_clean()
 
+    def test_planner_family_must_differ_from_each_gate_and_lane(self):
+        self.set_fleet(lambda fleet: fleet.update(planner="vendor-a/model-a"))
+        self.assert_fails_with("fleet.planner has the model family of a gate")
+
+    def test_qa_family_must_differ_from_the_planner(self):
+        def same(fleet):
+            fleet["planner"] = "vendor-f/model-f"
+            fleet["qa"] = "vendor-f/model-f"
+
+        self.set_fleet(same)
+        self.assert_fails_with("fleet.qa has the model family of fleet.planner")
+
+    def test_qa_family_must_differ_from_each_lane(self):
+        self.set_fleet(lambda fleet: fleet.update(qa="vendor-d/model-d"))
+        self.assert_fails_with("fleet.qa has the model family of a lane")
+
+    def test_planner_and_qa_families_can_stand_apart(self):
+        def roles(fleet):
+            fleet["planner"] = "vendor-f/model-f"
+            fleet["qa"] = "vendor-g/model-g"
+
+        self.set_fleet(roles)
+        self.assert_clean()
+
     def test_two_gates_must_not_have_one_family(self):
         self.set_fleet(lambda fleet: fleet["gates"].update(G3="vendor-a/model-a"))
         self.assert_fails_with("fleet.gates needs three different model families")

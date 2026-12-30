@@ -873,6 +873,42 @@ class FleetSeatTest(LockedTestsCase):
         payload["provenance"]["author"] = copy.deepcopy(OWNER)
         self.assertEqual(self.errors(payload, values=SEATED), [])
 
+    def test_planner_of_gate1_has_the_planner_family(self):
+        values = {
+            "policy": {"model_independence": True},
+            "fleet": dict(FLEET, planner="vendor-f/model-f", qa="vendor-g/model-g"),
+        }
+        payload = self.seated("gate1", "a", "f")
+        payload["tests"]["author"]["model"] = model("g")
+        self.assertEqual(self.errors(payload, values=values), [])
+        payload["provenance"]["worker"]["model"] = model("b")
+        self.assert_rejected(
+            payload, "the planner of Gate 1 must have the model family vendor-f/model-f", values=values
+        )
+
+    def test_test_author_has_the_qa_family(self):
+        values = {
+            "policy": {"model_independence": True},
+            "fleet": dict(FLEET, planner="vendor-f/model-f", qa="vendor-g/model-g"),
+        }
+        payload = self.seated("gate1", "a", "f")
+        payload["tests"]["author"]["model"] = model("c")
+        self.assert_rejected(
+            payload, "the test author must have the model family vendor-g/model-g", values=values
+        )
+
+    def test_qa_worker_of_gate3_has_the_qa_family(self):
+        values = {
+            "policy": {"model_independence": True},
+            "fleet": dict(FLEET, planner="vendor-f/model-f", qa="vendor-g/model-g"),
+        }
+        payload = self.seated("gate3-merge-approved", "c", "g")
+        self.assertEqual(self.errors(payload, values=values), [])
+        payload["provenance"]["worker"]["model"] = model("b")
+        self.assert_rejected(
+            payload, "the QA worker must have the model family vendor-g/model-g", values=values
+        )
+
     def test_lane_takes_a_packet_by_runtime_and_capability(self):
         cloud, local = FLEET["lanes"]
         self.assertTrue(payloadrules.lane_permits(cloud, {"runtime": "CLOUD", "requires": ["NONE"]}))

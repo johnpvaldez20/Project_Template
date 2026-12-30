@@ -144,15 +144,17 @@ The values set `policy.gate2_round_limit` to 2.
 | Job | Model family |
 |---|---|
 | Gate 1 | `vendor-a/model-a` |
-| Plan and Gate 2 | `vendor-b/model-b` |
-| Red tests and Gate 3 | `vendor-c/model-c` |
+| Gate 2 | `vendor-b/model-b` |
+| Gate 3 | `vendor-c/model-c` |
+| Plan | `vendor-f/model-f` |
+| Red tests and QA | `vendor-g/model-g` |
 | Code, lane `cloud-lane-01` | `vendor-d/model-d` |
 | Router | `vendor-e/model-e` |
 
 ```mermaid
 flowchart TD
-    Request[Owner request] --> PlanStep["Plan: model b writes the packet"]
-    PlanStep --> TestStep["Red tests: model c writes them"]
+    Request[Owner request] --> PlanStep["Plan: model f writes the packet"]
+    PlanStep --> TestStep["Red tests: model g writes them"]
     TestStep --> Gate1["Gate 1: model a judges the plan and the tests"]
     Gate1 -->|"REJECT with a cut"| PlanStep
     Gate1 -->|"PASS, hash recorded"| RouterStep["Router: script and local model e"]
@@ -167,12 +169,14 @@ flowchart TD
 | Invalid file | The defect |
 |---|---|
 | `gate1-author-does-not-have-the-gate1-seat` | The author of the Gate 1 verdict does not have the family of Gate 1 |
+| `gate1-planner-does-not-have-the-planner-family` | The planner of Gate 1 does not have `fleet.planner` |
 | `gate2-coder-has-the-family-of-a-gate` | The coder has the model family of Gate 3 |
 | `gate2-coder-is-on-a-host-that-is-not-a-lane` | The coder has the family of a lane and another host |
 | `gate2-reject-at-the-round-limit-without-a-next-step` | Reject in round 2 with no `next_step` while `policy.gate2_round_limit` is 2 |
 | `gate2-reject-at-the-round-limit-stays-in-its-lane` | Reject in round 2 that orders `SAME_LANE` |
 | `gate2-review-round-is-not-the-first-round` | The first Gate 2 review records `review_round` 2 |
 | `gate3-author-is-a-human-gatekeeper` | A human with the role GATEKEEPER signs in place of Gate 3. Only the owner can do that |
+| `gate3-qa-worker-does-not-have-the-qa-family` | The QA worker of Gate 3 does not have `fleet.qa` |
 
 ### Set `fleet-ideal`
 

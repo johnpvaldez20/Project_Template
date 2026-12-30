@@ -315,6 +315,34 @@ def _seat_errors(payload: dict, project: dict) -> list[str]:
             "the Gate 2 worker agrees with no lane in fleet.lanes. "
             "A coder has the runtime, the host kind, and the model family of one lane."
         )
+    errors.extend(_role_seat_errors(payload, fleet, agents))
+    return errors
+
+
+def _role_seat_errors(payload: dict, fleet: dict, agents: dict[str, dict]) -> list[str]:
+    """The planner has fleet.planner. The test author and the QA worker have fleet.qa."""
+    errors: list[str] = []
+    worker = agents.get("worker", {})
+    gate = payload.get("gate")
+    planner = fleet.get("planner")
+    qa = fleet.get("qa")
+    if gate == "G1_PLANNING" and isinstance(planner, str) and worker.get("role") == "PLANNER":
+        if model_family(worker) != planner:
+            errors.append(f"the planner of Gate 1 must have the model family {planner}")
+    if isinstance(qa, str):
+        errors.extend(_qa_family_errors(payload, agents, qa))
+    return errors
+
+
+def _qa_family_errors(payload: dict, agents: dict[str, dict], qa: str) -> list[str]:
+    errors: list[str] = []
+    author = agents.get("tests.author")
+    if isinstance(author, dict) and model_family(author) != qa:
+        errors.append(f"the test author must have the model family {qa}")
+    worker = agents.get("worker", {})
+    if payload.get("gate") == "G3_QA_MERGE" and worker.get("role") == "QA":
+        if model_family(worker) != qa:
+            errors.append(f"the QA worker must have the model family {qa}")
     return errors
 
 
