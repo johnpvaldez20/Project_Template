@@ -67,7 +67,7 @@ A template has no language, no pin file, no scanner, no report, and no forbidden
 | `ci.job_name` | Required status check name. The workflow job and the ruleset file use this name. |
 | `ci.required_checks` | Step names that a Gate 3 approval must include. |
 | `ci.test_check` | The step that reports test counts. It is one of the required checks. |
-| `ci.check_commands` | Command text for each required step. The workflow must contain each command. Each command starts with an allowed prefix. |
+| `ci.check_commands` | Command text for each required step. Each required check is one step. The `run` value is this exact command. Each command starts with an allowed prefix. |
 | `ci.evidence.test_report` | JUnit XML file that the product test command writes, or `null`. |
 | `ci.evidence.coverage_report` | Cobertura XML, JaCoCo XML, or LCOV file, or `null`. Set both reports or no report. |
 
@@ -87,7 +87,7 @@ The `--evidence` option reads the two reports. Add it as a check when the projec
 | `policy.gate2_round_limit` | Optional. The Gate 2 review round at which a `REJECT_AND_REVERT` must order `MOVE_LANE` or `RETURN_TO_GATE1`. `null` is no limit. |
 | `policy.packet_limits` | Optional. `max_files` and `max_changed_lines` for one packet. `null` is no limit. Gate 1 counts the `allowed_files` entries outside `test_paths`. With `max_files` set, a directory entry outside `test_paths` is an error. The `scope` check counts the files and the lines outside `test_paths`. A packet with a granted `size_waiver` is exempt. |
 | `policy.model_independence` | Optional. `true` applies the rule that no model family judges its own work. Each agent of a verdict that is not a human then declares `model.family`. The rules are in `GOVERNANCE_LINUS.md` section 3. |
-| `policy.locked_tests` | Optional. `true` requires `test_paths` on each READY packet and on each Gate 1 PASS. It also requires the tests hash on each Gate 3 approval. The workflow must then run the `scope` step before the test step. |
+| `policy.locked_tests` | Optional. `true` requires `test_paths` on each READY packet and on each Gate 1 PASS. It also requires the tests hash on each Gate 3 approval. The workflow runs the `scope` step before the test step. |
 | `gatekeeper.persona_id` | Id of the gatekeeper persona in the contract. |
 | `gatekeeper.agent_id_pattern` | Regular expression for the `agent_id` of a GATEKEEPER. |
 | `owner.agent_id_pattern` | Regular expression for the `agent_id` of an OWNER. |
