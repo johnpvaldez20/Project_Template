@@ -700,6 +700,34 @@ class FleetProjectTest(repo_fixture.RepoCopyCase):
         self.set_fleet(lambda fleet: fleet["gates"].update(G3="vendor-a/model-a"))
         self.assert_fails_with("fleet.gates needs three different model families")
 
+    def test_one_gatekeeper_family_permits_one_family_on_the_three_gates(self):
+        def one_family(fleet):
+            fleet["one_gatekeeper_family"] = True
+            fleet["gates"] = {
+                "G1": "vendor-a/model-a",
+                "G2": "vendor-a/model-a",
+                "G3": "vendor-a/model-a",
+            }
+
+        self.set_fleet(one_family)
+        self.assert_clean()
+
+    def test_one_gatekeeper_family_false_keeps_three_families(self):
+        def same(fleet):
+            fleet["one_gatekeeper_family"] = False
+            fleet["gates"]["G3"] = "vendor-a/model-a"
+
+        self.set_fleet(same)
+        self.assert_fails_with("fleet.gates needs three different model families")
+
+    def test_one_gatekeeper_family_does_not_permit_two_families(self):
+        def two(fleet):
+            fleet["one_gatekeeper_family"] = True
+            fleet["gates"]["G3"] = "vendor-a/model-a"
+
+        self.set_fleet(two)
+        self.assert_fails_with("fleet.gates needs three different model families")
+
     def test_lane_must_not_have_the_family_of_a_gate(self):
         self.set_fleet(lambda fleet: fleet["lanes"][0].update(family="vendor-b/model-b"))
         self.assert_fails_with(

@@ -341,16 +341,24 @@ def fleet_errors(project: dict) -> list[str]:
         return []
     errors: list[str] = []
     seats = set(fleet["gates"].values())
-    if len(seats) < len(fleet["gates"]):
-        errors.append(
-            "fleet.gates needs three different model families. One model does not have two gates."
-        )
+    errors.extend(_gate_family_errors(fleet, seats))
     if project["policy"].get("model_independence") is not True:
         errors.append(
             "fleet needs policy.model_independence true. The gates use the model families."
         )
     errors.extend(_lane_list_errors(fleet["lanes"], seats, project))
     return errors
+
+
+def _gate_family_errors(fleet: dict, seats: set[str]) -> list[str]:
+    """Three families are the default. Only one_gatekeeper_family true permits one family."""
+    if len(seats) == len(fleet["gates"]):
+        return []
+    if fleet.get("one_gatekeeper_family") is True and len(seats) == 1:
+        return []
+    return [
+        "fleet.gates needs three different model families. One model does not have two gates."
+    ]
 
 
 def _lane_list_errors(lanes: list[dict], seats: set[str], project: dict) -> list[str]:

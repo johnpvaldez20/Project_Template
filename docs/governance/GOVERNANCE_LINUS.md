@@ -153,6 +153,7 @@ The agent declares the family. The checker compares the text. It cannot prove wh
 
 The project file can name a fleet. The block is `fleet`.
 `fleet.gates` gives each gate to one model family. The three families are different.
+Only `fleet.one_gatekeeper_family` true permits one family on the three gates.
 The author of a verdict has the family of its gate.
 Only the owner can sign in place of a gate.
 `fleet.lanes` lists the coder lanes.
