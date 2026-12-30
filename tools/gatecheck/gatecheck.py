@@ -10,7 +10,7 @@ file. It does not name a product or a product language.
 With no option, the tool checks the full repository.
 --architecture checks the catalog, the packets, and the import direction.
 --payload checks gate payloads that are in files.
---pr checks the commits between the base branch and HEAD.
+--pr checks the commits between the base branch and the head commit.
 --evidence checks the test report and the coverage report from CI.
 --stats counts the verdicts in saved payload files.
 --spdx-only checks the license headers.
@@ -298,13 +298,17 @@ def payload_statistics(names: list[str], stdin_text: str | None = None) -> Repor
 
 
 def check_pull_request(
-    root: Path, base_ref: str | None = None, branch: str | None = None, env: Any = None
+    root: Path,
+    base_ref: str | None = None,
+    branch: str | None = None,
+    env: Any = None,
+    head: str | None = None,
 ) -> Report:
     """Check the commits of one pull request. Print the facts that a verdict records."""
     report = Report()
     project = _context_project(root, report)
     if project is not None:
-        found = evidence.pull_request(root, project, base_ref, branch, env)
+        found = evidence.pull_request(root, project, base_ref, branch, env, head)
         _add_findings(report, found, "the pull request follows the base, scope, and plan rules")
     return report
 
@@ -906,7 +910,7 @@ def _parser() -> argparse.ArgumentParser:
     mode.add_argument(
         "--pr",
         action="store_true",
-        help="check the commits between the base branch and HEAD: head SHA, "
+        help="check the commits between the base branch and the head commit: head SHA, "
         "fresh base, packet scope, protected paths, and planned tests",
     )
     mode.add_argument(
@@ -931,6 +935,11 @@ def _parser() -> argparse.ArgumentParser:
         metavar="NAME",
         help="branch name for --pr. The default is $GITHUB_HEAD_REF, then the current branch.",
     )
+    parser.add_argument(
+        "--head",
+        metavar="SHA",
+        help="head commit for --pr. The default is HEAD. A job can check a commit that is not checked out.",
+    )
     return parser
 
 
@@ -953,7 +962,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.payload:
         report = check_payload_files(root, args.payload)
     elif args.pr:
-        report = check_pull_request(root, args.base, args.branch)
+        report = check_pull_request(root, args.base, args.branch, head=args.head)
     elif args.evidence:
         report = check_reports(root)
     elif args.stats:

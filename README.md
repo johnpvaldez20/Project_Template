@@ -103,7 +103,7 @@ The required check name is `gate`.
 |---|---|
 | `python3 tools/gatecheck/architecture.py` | Check the catalog, the packets, and the import direction. |
 | `python3 tools/gatecheck/gatecheck.py --payload <file>` | Check a gate payload in a file. |
-| `python3 tools/gatecheck/gatecheck.py --pr` | Check the branch against its base: fresh base, scope, protected paths. |
+| `python3 tools/gatecheck/gatecheck.py --pr` | Check the head commit against its base: fresh base, scope, protected paths. |
 | `python3 tools/gatecheck/gatecheck.py --evidence` | Check the test report and the coverage report of a project. |
 | `python3 tools/gatecheck/gatecheck.py --stats <file>` | Count the verdicts in saved payloads for each worker role and each model family. |
 | `python3 tools/gatecheck/router.py` | Print the lane for each packet that is ready, for a project with a fleet. |
