@@ -172,6 +172,7 @@ A `revert_only` branch passes only when its diff is the exact inverse of one com
     Gate 1 counts the `allowed_files` entries outside `test_paths`.
     With `max_files` set, a directory entry outside `test_paths` is an error.
 30. With a fleet, the three gates have three model families. No coder lane has the family of a gate.
+    Only `fleet.one_gatekeeper_family` true permits one family on the three gates.
 31. With a fleet, the author of a verdict has the family of its gate, or the author is the owner.
 32. With a fleet, the coder agrees with one lane, and that lane can take the packet.
 33. With `policy.gate2_round_limit`, a Gate 2 reject at the limit moves the packet or returns it to Gate 1.

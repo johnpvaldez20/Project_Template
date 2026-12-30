@@ -138,6 +138,7 @@ Do this section only when you have four model families or more.
 
 1. Set `policy.model_independence` true.
 2. Set `fleet.gates.G1`, `G2`, and `G3` to three different model families.
+   Set `fleet.one_gatekeeper_family` true only when one family signs the three gates.
 3. List each coder lane in `fleet.lanes`. No lane has the family of a gate.
 4. Put the lanes in the order of preference.
 5. Let a gate model write the plan or the tests. A gate model does not write product code.
