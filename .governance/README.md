@@ -114,6 +114,7 @@ A fleet needs `policy.model_independence` true.
 | Field | Meaning |
 |---|---|
 | `fleet.gates.G1`, `G2`, `G3` | The model family of each gate. The three families are different. The author of a verdict has the family of its gate, or the author is the owner. |
+| `fleet.one_gatekeeper_family` | Optional. Only the value `true` permits one model family on the three gates. The default keeps three families. |
 | `fleet.lanes[].id` | Lane id, for example `cloud-lane-01`. The id starts with the runtime in lower case. |
 | `fleet.lanes[].runtime` | `LOCAL` or `CLOUD`. |
 | `fleet.lanes[].host_kind` | A host kind that the `hosts` block allows for that runtime. |

@@ -269,12 +269,16 @@
           "type": "object",
           "required": ["G1", "G2", "G3"],
           "additionalProperties": false,
-          "description": "One model family for each gate. The three families are different.",
+          "description": "One model family for each gate. The three families are different, unless fleet.one_gatekeeper_family is true.",
           "properties": {
             "G1": { "$ref": "common.schema.json#/$defs/model_family" },
             "G2": { "$ref": "common.schema.json#/$defs/model_family" },
             "G3": { "$ref": "common.schema.json#/$defs/model_family" }
           }
+        },
+        "one_gatekeeper_family": {
+          "type": "boolean",
+          "description": "Optional. Only the value true permits one model family on the three gates. The default keeps three families."
         },
         "lanes": {
           "type": "array",
