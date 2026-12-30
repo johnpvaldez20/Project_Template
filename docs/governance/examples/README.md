@@ -94,7 +94,7 @@ The values of your project file do not change a set.
 `valid/` in a set holds the chain of one packet: the packet file and the verdict of each gate.
 The checker checks each payload alone.
 It compares each verdict with the packet file of the set.
-It compares the verdicts with each other, as `--payload` does.
+It compares the verdicts with each other as one timeline, as `--payload` does.
 
 `invalid/` in a set holds payloads with one defect.
 An invalid payload takes the place of the valid payload of the same gate.
@@ -171,6 +171,7 @@ flowchart TD
 | `gate2-coder-is-on-a-host-that-is-not-a-lane` | The coder has the family of a lane and another host |
 | `gate2-reject-at-the-round-limit-without-a-next-step` | Reject in round 2 with no `next_step` while `policy.gate2_round_limit` is 2 |
 | `gate2-reject-at-the-round-limit-stays-in-its-lane` | Reject in round 2 that orders `SAME_LANE` |
+| `gate2-review-round-is-not-the-first-round` | The first Gate 2 review records `review_round` 2 |
 | `gate3-author-is-a-human-gatekeeper` | A human with the role GATEKEEPER signs in place of Gate 3. Only the owner can do that |
 
 ### Set `fleet-ideal`

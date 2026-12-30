@@ -343,6 +343,10 @@ Gate 2 judges the diff from the pull request base to `head_sha`.
 11. Copy the head SHA, the base result, and the file list from the `scope` check of the CI run.
 12. A verdict can record `review_round`. The first review of a packet is round 1.
     Each `REJECT_AND_REVERT` adds one. A stale base is not a round.
+    The checker reads many verdicts of each gate as one timeline.
+    When a Gate 2 verdict records `review_round`, that number equals the timeline round.
+    Gate 3 agrees with the last Gate 2 PASS on its head SHA.
+    After `RETURN_TO_GATE1`, a new Gate 1 PASS comes before the next Gate 2 verdict.
     A `REJECT_AND_REVERT` can order `next_step`.
     `SAME_LANE`: the coder tries again.
     `MOVE_LANE`: the router gives the packet to a later lane.
