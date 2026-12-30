@@ -22,6 +22,8 @@
     "router": {
       "runtime": "LOCAL",
       "family": "vendor-e/model-e"
-    }
+    },
+    "planner": "vendor-f/model-f",
+    "qa": "vendor-g/model-g"
   }
 }

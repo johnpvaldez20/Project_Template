@@ -347,6 +347,30 @@ def fleet_errors(project: dict) -> list[str]:
             "fleet needs policy.model_independence true. The gates use the model families."
         )
     errors.extend(_lane_list_errors(fleet["lanes"], seats, project))
+    errors.extend(_role_family_errors(fleet, seats))
+    return errors
+
+
+def _role_family_errors(fleet: dict, seats: set[str]) -> list[str]:
+    """fleet.planner and fleet.qa differ from each other, from each gate, and from each lane."""
+    lanes = {lane["family"] for lane in fleet["lanes"]}
+    planner = fleet.get("planner")
+    qa = fleet.get("qa")
+    errors = _one_role_family("planner", planner, seats, lanes)
+    errors.extend(_one_role_family("qa", qa, seats, lanes))
+    if isinstance(planner, str) and planner == qa:
+        errors.append("fleet.qa has the model family of fleet.planner")
+    return errors
+
+
+def _one_role_family(name: str, family: Any, seats: set[str], lanes: set[str]) -> list[str]:
+    if not isinstance(family, str):
+        return []
+    errors: list[str] = []
+    if family in seats:
+        errors.append(f"fleet.{name} has the model family of a gate ({family})")
+    if family in lanes:
+        errors.append(f"fleet.{name} has the model family of a lane ({family})")
     return errors
 
 
