@@ -700,6 +700,61 @@ class TimelineTest(HandoffCase):
         self.assertTrue(report.is_clean(), str(report))
 
 
+class ArchitectureApprovalTest(HandoffCase):
+    """When a planner writes an architecture packet, the owner signs Gate 3."""
+
+    def setUp(self) -> None:
+        super().setUp()
+
+        def permit(project):
+            project["architecture"]["change_worker_roles"] = ["OWNER", "PLANNER"]
+
+        def packet(value):
+            value["architecture_change"] = True
+            value["subsystem_scope"]["allowed_files"] = [
+                "docs/design/ARCHITECTURE.md",
+                "docs/design/packets/PKT-0001.json",
+            ]
+            value["layer"] = "domain"
+            value["state_machines"] = []
+            value["use_cases"] = ["UC-01"]
+
+        repo_fixture.edit_json(self.root, ".governance/project.json", permit)
+        self.packet = repo_fixture.edit_json(self.root, "docs/design/packets/PKT-0001.json", packet)
+        _schemas, self.project = gatecheck.load_context(self.root)
+
+    def gate1(self) -> dict:
+        payload = super().gate1()
+        payload["provenance"]["author"] = copy.deepcopy(OWNER)
+        return payload
+
+    def gate2(self) -> dict:
+        payload = super().gate2()
+        payload["provenance"]["worker"] = copy.deepcopy(self.gate1()["provenance"]["worker"])
+        payload["diff_hygiene"]["files_modified"] = ["docs/design/ARCHITECTURE.md"]
+        payload["diff_hygiene"]["touches_protected_paths"] = False
+        return payload
+
+    def gate3(self) -> dict:
+        payload = super().gate3()
+        payload["provenance"]["author"] = copy.deepcopy(OWNER)
+        payload["merge"]["merged_by"] = copy.deepcopy(OWNER)
+        return payload
+
+    def test_owner_signs_gate3_of_a_planner_architecture_packet(self):
+        report = self.check(self.gate1(), self.gate2(), self.gate3())
+        self.assertTrue(report.is_clean(), str(report))
+
+    def test_gatekeeper_must_not_approve_a_planner_architecture_packet(self):
+        gate3 = super().gate3()
+        self.assert_payload_fails(
+            "the owner signs the Gate 3 approval of an architecture packet that a planner wrote",
+            self.gate1(),
+            self.gate2(),
+            gate3,
+        )
+
+
 class UnlockedChainTest(HandoffCase):
     def test_hash_needs_test_paths_in_the_packet(self):
         gate3 = self.gate3()
