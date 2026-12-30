@@ -574,6 +574,8 @@ Each `scope.other_branches` entry has a `pattern` and `allowed_files`, or `rever
 A `revert_only` branch passes only when its diff is the exact inverse of one commit on the base branch.
 A permitted other branch gets no gate verdict. Only the owner merges it.
 
+Each workflow and the work packet form use the YAML subset of the checker.
+Text outside that subset is an error.
 Each action in a workflow is pinned to a full commit SHA.
 Each workflow has a `permissions` block.
 No workflow uses `pull_request_target`.

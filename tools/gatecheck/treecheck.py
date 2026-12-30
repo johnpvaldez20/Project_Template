@@ -15,6 +15,8 @@ import json
 import re
 from pathlib import Path, PurePosixPath
 
+import yamlsubset
+
 TEMPLATE_DIRS = ("docs/governance", ".github", "tools/gatecheck")
 WORKFLOWS_DIR = ".github/workflows/"
 PRODUCT_CI_PATHS = (WORKFLOWS_DIR, ".github/dependabot.yml")
@@ -117,13 +119,25 @@ def workflow_errors(root: Path, files: list[str], project: dict) -> list[str] | 
     name = WORKFLOWS_DIR + project["ci"]["workflow_file"]
     if name not in files:
         return [f"missing {name}"]
+    errors = _subset_errors(root, name)
     code = _yaml_code(_read_text(root / name))
-    errors = _ci_workflow_errors(code, project) + _step_order_errors(code, project)
+    errors.extend(_ci_workflow_errors(code, project) + _step_order_errors(code, project))
     for path in files:
         if path.startswith(WORKFLOWS_DIR) and path.endswith((".yml", ".yaml")):
+            if path != name:
+                errors.extend(_subset_errors(root, path))
             code = _yaml_code(_read_text(root / path))
             errors.extend(f"{path}: {item}" for item in _hardening_errors(code))
     return errors
+
+
+def _subset_errors(root: Path, relative: str) -> list[str]:
+    """Text outside the YAML subset is an error."""
+    try:
+        yamlsubset.load(_read_text(root / relative))
+    except yamlsubset.YamlSubsetError as exc:
+        return [f"{relative}: YAML subset: {exc}"]
+    return []
 
 
 def _yaml_code(text: str) -> str:
@@ -282,6 +296,9 @@ def issue_form_errors(root: Path, files: list[str], project: dict) -> list[str] 
     """
     if ISSUE_FORM not in files:
         return None
+    subset = _subset_errors(root, ISSUE_FORM)
+    if subset:
+        return subset
     code = _yaml_code(_read_text(root / ISSUE_FORM))
     block = re.search(r"\n    id: layer\n(.*?)(?=\n  - type:|\Z)", code, re.DOTALL)
     if block is None:
