@@ -21,6 +21,8 @@ Set the four identity fields in one change.
 The checker fails when only some of them are set.
 While the identity is a placeholder, the repository is a template.
 A template has no language, no pin file, no scanner, no report, and no forbidden construct.
+While the identity is the placeholder, the denylist of product-stack names applies.
+After adoption, that denylist is off.
 
 ## Identity
 

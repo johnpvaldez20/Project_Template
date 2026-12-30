@@ -590,6 +590,8 @@ A workflow that runs on a pull request event uses no secret.
 No workflow uses `pull_request_target`.
 The checker fails when a workflow breaks one of these rules.
 CI is a script. No model runs in a workflow.
+While the project identity is the placeholder, the denylist of product-stack names applies.
+After adoption, that denylist is off.
 
 ## 11. Issues and base SHAs
 
