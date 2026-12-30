@@ -582,8 +582,14 @@ Each workflow and the work packet form use the YAML subset of the checker.
 Text outside that subset is an error.
 Each action in a workflow is pinned to a full commit SHA.
 Each workflow has a `permissions` block.
+The permissions of the CI workflow are `contents: read` only.
+The triggers come from the permitted events `pull_request` and `push`.
+An event that starts from text that a worker writes is an error.
+One example is `issue_comment`.
+A workflow that runs on a pull request event uses no secret.
 No workflow uses `pull_request_target`.
 The checker fails when a workflow breaks one of these rules.
+CI is a script. No model runs in a workflow.
 
 ## 11. Issues and base SHAs
 

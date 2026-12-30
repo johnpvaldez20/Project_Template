@@ -65,10 +65,12 @@ You choose the SPDX id. Put the text in `LICENSES/`.
 7. Set `ci.job_name` to the required check name.
 8. Put that same name on the workflow job and in `.github/rulesets/main.json`.
 9. Set `ci.required_checks` and `ci.check_commands`.
-10. Copy each command into `.github/workflows/ci.yml`.
-11. Keep `pull_request` in the workflow `on` block.
+10. Copy each command into `.github/workflows/ci.yml`. Each required check is one step.
+11. Keep `pull_request` in the workflow `on` block. Use only `pull_request` and `push`.
 12. Keep the checkout step as it is. It checks out the head SHA with the full history.
 13. Pin each new action to a full commit SHA.
+14. Keep the permissions of `ci.yml` as `contents: read` only.
+15. Do not put a secret in a workflow that runs on a pull request event.
 
 Keep the patterns that protect the gate documents, the workflows, the project file, `CODEOWNERS`, and `tools/gatecheck/`.
 The checker fails when one of them is not protected.

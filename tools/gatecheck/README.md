@@ -157,6 +157,10 @@ A `revert_only` branch passes only when its diff is the exact inverse of one com
     The checker rejects `continue-on-error`, an `if` on the required job, and `${{` in a `run` value.
     The `scope` step comes before the `test` step by its position.
 13. Each action is pinned to a full commit SHA. Each workflow has a `permissions` block.
+    The permissions of the CI workflow are `contents: read` only.
+    The triggers come from the permitted events `pull_request` and `push`.
+    An event that starts from text that a worker writes is an error.
+    A workflow that runs on a pull request event uses no secret.
 14. A READY packet and a Gate 1 PASS cite known use cases.
 15. Allowed files sit under the declared layer, except exempt paths.
 16. Each cited constraint, each transition, and each forbidden transition names a regression test.

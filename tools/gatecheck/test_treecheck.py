@@ -142,6 +142,17 @@ class CiWorkflowTest(WorkflowCase):
         self.replace("    name: gate\n", "    name: build\n")
         self.assert_fails_with("workflow job name must be gate")
 
+    def test_ci_permissions_are_contents_read_only(self):
+        self.replace("permissions:\n  contents: read\n", "permissions:\n  contents: write\n")
+        self.assert_fails_with("permissions of the CI workflow are contents: read only")
+
+    def test_ci_permissions_reject_an_extra_scope(self):
+        self.replace(
+            "permissions:\n  contents: read\n",
+            "permissions:\n  contents: read\n  pull-requests: read\n",
+        )
+        self.assert_fails_with("permissions of the CI workflow are contents: read only")
+
     def test_workflow_must_not_cancel_a_run(self):
         self.replace(
             "permissions:\n  contents: read\n",
@@ -211,6 +222,31 @@ class EachWorkflowTest(WorkflowCase):
 
     def test_trigger_name_in_a_comment_passes(self):
         self.other(self.STEP + "      # Do not use pull_request_target here.\n")
+        self.assert_clean()
+
+    def test_issue_comment_trigger_fails(self):
+        text = OTHER_WORKFLOW.format(permissions="permissions:\n  contents: read\n\n", steps=self.STEP)
+        text = text.replace("on:\n  push:\n", "on:\n  issue_comment:\n")
+        repo_fixture.write_text(self.root, ".github/workflows/other.yml", text)
+        self.assert_fails_with("issue_comment starts from text that a worker writes")
+
+    def test_trigger_outside_the_permitted_list_fails(self):
+        text = OTHER_WORKFLOW.format(permissions="permissions:\n  contents: read\n\n", steps=self.STEP)
+        text = text.replace("on:\n  push:\n", "on:\n  workflow_dispatch:\n")
+        repo_fixture.write_text(self.root, ".github/workflows/other.yml", text)
+        self.assert_fails_with("trigger workflow_dispatch is not a permitted event")
+
+    def test_pull_request_workflow_must_not_use_a_secret(self):
+        text = OTHER_WORKFLOW.format(permissions="permissions:\n  contents: read\n\n", steps=self.STEP)
+        text = text.replace("on:\n  push:\n", "on:\n  pull_request:\n")
+        text += "      - name: leak\n        run: echo ok\n        env:\n          TOKEN: ${{ secrets.TOKEN }}\n"
+        repo_fixture.write_text(self.root, ".github/workflows/other.yml", text)
+        self.assert_fails_with("a workflow that runs on a pull request event uses no secret")
+
+    def test_push_workflow_can_name_a_secret(self):
+        text = OTHER_WORKFLOW.format(permissions="permissions:\n  contents: read\n\n", steps=self.STEP)
+        text += "      - name: deploy\n        run: echo ok\n        env:\n          TOKEN: ${{ secrets.TOKEN }}\n"
+        repo_fixture.write_text(self.root, ".github/workflows/other.yml", text)
         self.assert_clean()
 
     def test_workflow_outside_the_yaml_subset_fails(self):
