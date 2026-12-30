@@ -30,6 +30,17 @@ REQUIRED_RULES = (
     "required_status_checks",
 )
 ENV_EXAMPLE_SUFFIXES = (".example", ".sample", ".template")
+PERMITTED_EVENTS = ("pull_request", "push")
+WORKER_TEXT_EVENTS = (
+    "issue_comment",
+    "pull_request_review",
+    "pull_request_review_comment",
+    "commit_comment",
+    "issues",
+    "discussion",
+    "discussion_comment",
+)
+CI_PERMISSIONS = {"contents": "read"}
 REVIEW_FLAGS = (
     "dismiss_stale_reviews_on_push",
     "require_code_owner_review",
@@ -123,12 +134,15 @@ def workflow_errors(root: Path, files: list[str], project: dict) -> list[str] | 
     code = _yaml_code(text)
     errors.extend(_ci_workflow_errors(code, project))
     errors.extend(_ci_structure_errors(text, project))
+    errors.extend(_ci_permission_errors(text))
     for path in files:
         if path.startswith(WORKFLOWS_DIR) and path.endswith((".yml", ".yaml")):
             if path != name:
                 errors.extend(_subset_errors(root, path))
-            code = _yaml_code(_read_text(root / path))
+            workflow_text = _read_text(root / path)
+            code = _yaml_code(workflow_text)
             errors.extend(f"{path}: {item}" for item in _hardening_errors(code))
+            errors.extend(f"{path}: {item}" for item in _script_errors(workflow_text))
     return errors
 
 
@@ -265,6 +279,66 @@ def _scope_order_errors(steps: list, project: dict) -> list[str]:
         "the pull request check must run before the test check. "
         "The red run must print the tests hash."
     ]
+
+
+def _ci_permission_errors(text: str) -> list[str]:
+    """The permissions of the CI workflow are contents: read only."""
+    data = _load_mapping(text)
+    if data is None:
+        return []
+    if data.get("permissions") != CI_PERMISSIONS:
+        return ["permissions of the CI workflow are contents: read only"]
+    return []
+
+
+def _script_errors(text: str) -> list[str]:
+    """CI is a script. Triggers stay on the permitted list. A pull request uses no secret."""
+    data = _load_mapping(text)
+    if data is None:
+        return []
+    events = _event_names(data.get("on"))
+    errors = _trigger_errors(events)
+    if "pull_request" in events and _uses_secret(data):
+        errors.append("a workflow that runs on a pull request event uses no secret")
+    return errors
+
+
+def _load_mapping(text: str) -> dict | None:
+    try:
+        data = yamlsubset.load(text)
+    except yamlsubset.YamlSubsetError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _event_names(trigger: object) -> list[str]:
+    if isinstance(trigger, str):
+        return [trigger]
+    if isinstance(trigger, list):
+        return [item for item in trigger if isinstance(item, str)]
+    if isinstance(trigger, dict):
+        return [str(name) for name in trigger]
+    return []
+
+
+def _trigger_errors(events: list[str]) -> list[str]:
+    errors: list[str] = []
+    for event in events:
+        if event in WORKER_TEXT_EVENTS:
+            errors.append(f"{event} starts from text that a worker writes")
+        elif event not in PERMITTED_EVENTS:
+            errors.append(f"trigger {event} is not a permitted event")
+    return errors
+
+
+def _uses_secret(value: object) -> bool:
+    if isinstance(value, str):
+        return "secrets." in value
+    if isinstance(value, dict):
+        return any(_uses_secret(item) for item in value.values())
+    if isinstance(value, list):
+        return any(_uses_secret(item) for item in value)
+    return False
 
 
 def _hardening_errors(code: str) -> list[str]:
