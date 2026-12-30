@@ -25,6 +25,8 @@ SPDX-License-Identifier: LicenseRef-UNSET
 | `examples/fleet-minimum/` | An example set. The chain of one packet in a fleet of four model families. |
 | `examples/fleet-ideal/` | An example set. The chain of one packet in a fleet with three local lanes and one cloud lane. |
 | `examples/architecture-planner/` | An example set. One architecture packet that a planner writes. The owner signs Gate 1 and Gate 3. |
+| `examples/rounds/` | An example set. The timeline of one packet with a reject, a new Gate 1 PASS, and a later Gate 2 PASS. |
+| `examples/fleet-roles/` | An example set. Planner, QA, one gatekeeper family, and local coder lanes. |
 | `examples/architecture.json` | The architecture block that the examples use. |
 | `examples/fixtures/` | The catalog that the examples use. |
 

@@ -475,6 +475,46 @@ class ExampleSetTest(repo_fixture.RepoCopyCase):
             path.unlink()
         self.assert_fails_with(f"no payloads found in {self.SET}/valid")
 
+    def test_set_can_hold_two_gate2_payloads(self):
+        reject = repo_fixture.read_json(self.root, f"{self.SET}/valid/gate2-pass.json")
+        reject["verdict"] = "REJECT_AND_REVERT"
+        reject["violations"] = ["NOISY_DIFF"]
+        reject["overseer_critique"] = (
+            "The diff changes the format of lines that the plan does not name."
+        )
+        reject["review_round"] = 1
+        reject["provenance"]["produced_at"] = "2026-11-28T19:00:00Z"
+        reject["handoff_artifact"]["url"] = reject["handoff_artifact"]["url"] + "-r1"
+        repo_fixture.write_json(self.root, f"{self.SET}/valid/gate2-reject.json", reject)
+
+        later = repo_fixture.read_json(self.root, f"{self.SET}/valid/gate2-pass.json")
+        later["review_round"] = 2
+        later["provenance"]["produced_at"] = "2026-11-28T20:00:00Z"
+        later["handoff_artifact"]["url"] = later["handoff_artifact"]["url"] + "-r2"
+        repo_fixture.write_json(self.root, f"{self.SET}/valid/gate2-pass.json", later)
+        repo_fixture.edit_json(
+            self.root,
+            f"{self.SET}/valid/gate3-merge-approved.json",
+            lambda payload: payload.update(
+                gate2_verdict_url=later["handoff_artifact"]["url"]
+            )
+            or payload["provenance"].update(produced_at="2026-11-28T21:00:00Z"),
+        )
+        self.assert_clean()
+
+        bad = dict(later)
+        bad["review_round"] = 1
+        repo_fixture.write_json(self.root, f"{self.SET}/invalid/gate2-round-does-not-follow-the-reject.json", bad)
+        self._add_row("gate2-round-does-not-follow-the-reject")
+        report = gatecheck.run(self.root)
+        self.assertTrue(
+            any(
+                "gate2-round-does-not-follow-the-reject.json is rejected" in line
+                for line in report.passed
+            ),
+            str(report),
+        )
+
     def test_directory_without_project_values_is_not_a_set(self):
         (self.root / self.SET / "project-values.json").unlink()
         report = gatecheck.run(self.root)

@@ -805,7 +805,21 @@ def _set_errors(
 
 
 def _same_slot(left: dict, right: dict) -> bool:
-    return left.get("gate") == right.get("gate") and left.get("packet_id") == right.get("packet_id")
+    if left.get("gate") != right.get("gate") or left.get("packet_id") != right.get("packet_id"):
+        return False
+    left_url = _payload_url(left)
+    right_url = _payload_url(right)
+    if left_url is None or right_url is None:
+        return True
+    return left_url == right_url
+
+
+def _payload_url(payload: dict) -> str | None:
+    artifact = payload.get("handoff_artifact")
+    if not isinstance(artifact, dict):
+        return None
+    url = artifact.get("url")
+    return url if isinstance(url, str) else None
 
 
 def _set_packet_errors(payload: dict, others: list[dict], project: dict) -> list[str]:
