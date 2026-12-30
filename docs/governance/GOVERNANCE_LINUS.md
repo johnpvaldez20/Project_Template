@@ -519,6 +519,8 @@ The same job checks the architecture catalog from the project file.
 
 The workflow checks out the head SHA of the pull request.
 It does not test a merge commit.
+CI installs Python 3.9 and the newest Python 3 with one pinned action.
+The `test` step uses the newest version. The `test-min` step uses Python 3.9.
 The workflow does not cancel a run.
 A cancelled run cannot be the red run.
 The `scope` check runs `python3 tools/gatecheck/gatecheck.py --pr`.
