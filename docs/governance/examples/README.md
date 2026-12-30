@@ -98,6 +98,7 @@ It compares the verdicts with each other as one timeline, as `--payload` does.
 
 `invalid/` in a set holds payloads with one defect.
 An invalid payload takes the place of the valid payload of the same gate.
+When a set has many verdicts of one gate, the invalid payload takes the place of the valid payload with the same `handoff_artifact.url`.
 The chain must then have an error.
 Thus a set can show a rule that needs two payloads.
 
@@ -228,6 +229,40 @@ flowchart TD
 |---|---|
 | `gate2-local-lane-does-not-provide-the-capability` | The coder is on `local-lane-02`. That lane does not provide `DISPLAY` |
 | `gate2-cloud-lane-takes-a-local-packet` | The coder is on the cloud lane. The packet lane has runtime `LOCAL` |
+
+### Set `rounds`
+
+The set `rounds` is the timeline of one packet.
+Gate 2 rejects the first review and orders `RETURN_TO_GATE1`.
+A new Gate 1 PASS comes next. Gate 2 then passes in round 2.
+Gate 3 agrees with that last Gate 2 PASS.
+
+| Invalid file | The defect |
+|---|---|
+| `gate2-pass-does-not-follow-the-reject-round` | The Gate 2 PASS after a reject records `review_round` 1 |
+| `gate2-pass-cites-the-first-gate1-after-return` | After `RETURN_TO_GATE1`, Gate 2 cites the first Gate 1 verdict |
+| `gate3-cites-the-reject-not-the-last-pass` | Gate 3 cites the Gate 2 reject, not the last Gate 2 PASS |
+
+### Set `fleet-roles`
+
+The set `fleet-roles` is one packet in this topology: a planner, a QA worker, one gatekeeper family, and local coder lanes.
+
+| Job | Model family |
+|---|---|
+| Gate 1, Gate 2, and Gate 3 | `vendor-a/model-a` |
+| Plan | `vendor-b/model-b` |
+| Red tests and QA | `vendor-c/model-c` |
+| Code, lane `local-lane-01`, provides `DISPLAY` | `vendor-d/model-d` |
+| Code, lane `local-lane-02` | `vendor-e/model-e` |
+| Router | `vendor-f/model-f` |
+
+The project values set `fleet.one_gatekeeper_family` true.
+The packet needs the capability `DISPLAY`. Only `local-lane-01` provides it.
+
+| Invalid file | The defect |
+|---|---|
+| `gate1-planner-has-the-gatekeeper-family` | The planner has the model family of the gates |
+| `gate2-coder-has-the-gatekeeper-family` | The coder has the model family of the gates |
 
 ### Set `architecture-planner`
 

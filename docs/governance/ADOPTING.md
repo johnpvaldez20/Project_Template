@@ -149,7 +149,8 @@ Do this section only when you have four model families or more.
 9. Run `python3 tools/gatecheck/router.py` to get the lane for each packet that is ready.
 
 The author of each verdict then has the family of its gate, or the author is the owner.
-The example sets `fleet-minimum` and `fleet-ideal` in `docs/governance/examples/` show two fleets.
+The example sets `fleet-minimum`, `fleet-ideal`, and `fleet-roles` in `docs/governance/examples/` show three fleets.
+The set `rounds` shows the timeline of one packet.
 The field notes are in `.governance/README.md`.
 
 ## Set the forbidden constructs
