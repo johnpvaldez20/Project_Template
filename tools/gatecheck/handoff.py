@@ -167,38 +167,144 @@ def _gate3_packet_errors(payload: dict, packet: dict) -> list[str]:
 
 
 def chain_errors(payloads: list[dict], project: dict) -> list[str]:
-    """Compare the verdicts of each packet that has more than one payload."""
-    by_packet: dict[str, dict[str, dict]] = {}
-    errors: list[str] = []
-    for payload in payloads:
+    """Compare the verdicts of each packet as one timeline."""
+    by_packet: dict[str, list[tuple[int, dict]]] = {}
+    for index, payload in enumerate(payloads):
         gate = payload.get("gate")
         packet_id = payload.get("packet_id")
         if gate not in GATE_ORDER or not isinstance(packet_id, str):
             continue
-        gates = by_packet.setdefault(packet_id, {})
-        if gate in gates:
-            errors.append(f"{packet_id}: two {gate} payloads. Give one payload for each gate.")
-        gates[gate] = payload
+        by_packet.setdefault(packet_id, []).append((index, payload))
+    errors: list[str] = []
     for packet_id in sorted(by_packet):
-        for message in _packet_chain_errors(by_packet[packet_id], project):
+        ordered = _ordered(by_packet[packet_id])
+        for message in _packet_chain_errors(ordered, project):
             errors.append(f"{packet_id}: {message}")
     return errors
 
 
-def _packet_chain_errors(gates: dict[str, dict], project: dict) -> list[str]:
-    gate1 = gates.get("G1_PLANNING")
-    gate2 = gates.get("G2_CODING")
-    gate3 = gates.get("G3_QA_MERGE")
-    errors = _branch_errors(gates)
-    if gate1 is not None and gate2 is not None:
-        errors.extend(_gate1_gate2_errors(gate1, gate2))
-    if gate2 is not None and gate3 is not None:
-        errors.extend(_gate2_gate3_errors(gate2, gate3))
-    if gate1 is not None and gate3 is not None:
-        errors.extend(_gate1_gate3_errors(gate1, gate3))
-    if gate2 is not None and payloadrules.policy_is_on(project, "model_independence"):
-        errors.extend(_coder_family_errors(gate1, gate2, gate3))
+def _ordered(items: list[tuple[int, dict]]) -> list[dict]:
+    """Order verdicts by produced_at. Keep the input order when the times are equal."""
+
+    def key(item: tuple[int, dict]) -> tuple[str, int]:
+        produced = _dict(item[1].get("provenance")).get("produced_at")
+        stamp = produced if isinstance(produced, str) else ""
+        return (stamp, item[0])
+
+    return [payload for _index, payload in sorted(items, key=key)]
+
+
+def _by_gate(payloads: list[dict]) -> dict[str, list[dict]]:
+    gates: dict[str, list[dict]] = {gate: [] for gate in GATE_ORDER}
+    for payload in payloads:
+        gate = payload.get("gate")
+        if gate in gates:
+            gates[gate].append(payload)
+    return gates
+
+
+def _packet_chain_errors(payloads: list[dict], project: dict) -> list[str]:
+    gates = _by_gate(payloads)
+    errors = _branch_errors(payloads)
+    errors.extend(_round_errors(gates["G2_CODING"]))
+    errors.extend(_return_errors(payloads))
+    errors.extend(_each_gate2_errors(payloads, gates["G2_CODING"]))
+    errors.extend(_each_gate3_errors(gates))
+    last_gate2 = gates["G2_CODING"][-1] if gates["G2_CODING"] else None
+    if last_gate2 is not None and payloadrules.policy_is_on(project, "model_independence"):
+        last_gate1 = gates["G1_PLANNING"][-1] if gates["G1_PLANNING"] else None
+        last_gate3 = gates["G3_QA_MERGE"][-1] if gates["G3_QA_MERGE"] else None
+        errors.extend(_coder_family_errors(last_gate1, last_gate2, last_gate3))
     return errors
+
+
+def _round_errors(gate2s: list[dict]) -> list[str]:
+    """Each REJECT_AND_REVERT adds one to review_round. A stale base is not a round."""
+    expected = 1
+    errors: list[str] = []
+    for payload in gate2s:
+        recorded = payload.get("review_round")
+        if isinstance(recorded, int) and recorded != expected:
+            errors.append(f"review_round {recorded} is not the timeline round {expected}")
+        if payload.get("verdict") == "REJECT_AND_REVERT":
+            expected += 1
+    return errors
+
+
+def _return_errors(payloads: list[dict]) -> list[str]:
+    """After RETURN_TO_GATE1, a new Gate 1 PASS comes before the next Gate 2 verdict."""
+    waiting = False
+    errors: list[str] = []
+    for payload in payloads:
+        if waiting and payload.get("gate") == "G2_CODING":
+            errors.append(
+                "After RETURN_TO_GATE1, a new Gate 1 PASS comes before the next Gate 2 verdict"
+            )
+        if payload.get("gate") == "G1_PLANNING" and payload.get("verdict") == "PASS":
+            waiting = False
+        if payload.get("next_step") == "RETURN_TO_GATE1":
+            waiting = True
+    return errors
+
+
+def _each_gate2_errors(payloads: list[dict], gate2s: list[dict]) -> list[str]:
+    errors: list[str] = []
+    for gate2 in gate2s:
+        gate1 = _gate1_for(payloads, gate2)
+        if gate1 is not None:
+            errors.extend(_gate1_gate2_errors(gate1, gate2))
+    return errors
+
+
+def _gate1_for(payloads: list[dict], gate2: dict) -> dict | None:
+    """Return the last Gate 1 PASS before this Gate 2, or the last Gate 1 before it."""
+    last: dict | None = None
+    last_pass: dict | None = None
+    for payload in payloads:
+        if payload is gate2:
+            break
+        if payload.get("gate") != "G1_PLANNING":
+            continue
+        last = payload
+        if payload.get("verdict") == "PASS":
+            last_pass = payload
+    return last_pass if last_pass is not None else last
+
+
+def _each_gate3_errors(gates: dict[str, list[dict]]) -> list[str]:
+    errors: list[str] = []
+    gate2s = gates["G2_CODING"]
+    last_gate1 = _last_pass(gates["G1_PLANNING"])
+    if last_gate1 is None and gates["G1_PLANNING"]:
+        last_gate1 = gates["G1_PLANNING"][-1]
+    for gate3 in gates["G3_QA_MERGE"]:
+        gate2 = _gate2_for(gate2s, gate3)
+        if gate2 is not None:
+            errors.extend(_gate2_gate3_errors(gate2, gate3, gate2s))
+        if last_gate1 is not None:
+            errors.extend(_gate1_gate3_errors(last_gate1, gate3))
+    return errors
+
+
+def _last_pass(payloads: list[dict]) -> dict | None:
+    found: dict | None = None
+    for payload in payloads:
+        if payload.get("verdict") == "PASS":
+            found = payload
+    return found
+
+
+def _gate2_for(gate2s: list[dict], gate3: dict) -> dict | None:
+    """Return the last Gate 2 PASS on the head SHA of Gate 3, or the last Gate 2."""
+    head = _dict(gate3.get("github")).get("head_sha")
+    found: dict | None = None
+    for payload in gate2s:
+        same_head = _dict(payload.get("github")).get("head_sha") == head
+        if payload.get("verdict") == "PASS" and same_head:
+            found = payload
+    if found is not None:
+        return found
+    return gate2s[-1] if gate2s else None
 
 
 def _coder_family_errors(gate1: dict | None, gate2: dict, gate3: dict | None) -> list[str]:
@@ -222,8 +328,8 @@ def _coder_family_errors(gate1: dict | None, gate2: dict, gate3: dict | None) ->
     return errors
 
 
-def _branch_errors(gates: dict[str, dict]) -> list[str]:
-    branches = {_dict(payload.get("github")).get("branch") for payload in gates.values()}
+def _branch_errors(payloads: list[dict]) -> list[str]:
+    branches = {_dict(payload.get("github")).get("branch") for payload in payloads}
     if len(branches) > 1:
         return ["the payloads name different branches. A packet has one branch."]
     return []
@@ -273,10 +379,18 @@ def _one_agent_packet(gate1: dict) -> bool:
     return _worker(gate1).get("role") in payloadrules.PRIVILEGED_ROLES
 
 
-def _gate2_gate3_errors(gate2: dict, gate3: dict) -> list[str]:
-    errors: list[str] = []
-    if gate3.get("gate2_verdict_url") != _dict(gate2.get("handoff_artifact")).get("url"):
-        errors.append("Gate 3 gate2_verdict_url is not the Gate 2 handoff_artifact.url")
+def _gate2_url_error(gate2: dict, gate3: dict, gate2s: list[dict] | None) -> list[str]:
+    wanted = _dict(gate2.get("handoff_artifact")).get("url")
+    if gate3.get("gate2_verdict_url") == wanted:
+        return []
+    passes = [item for item in (gate2s or []) if item.get("verdict") == "PASS"]
+    if len(passes) > 1:
+        return ["Gate 3 gate2_verdict_url is not the last Gate 2 PASS on its head SHA"]
+    return ["Gate 3 gate2_verdict_url is not the Gate 2 handoff_artifact.url"]
+
+
+def _gate2_gate3_errors(gate2: dict, gate3: dict, gate2s: list[dict] | None = None) -> list[str]:
+    errors = _gate2_url_error(gate2, gate3, gate2s)
     for key in ("head_sha", "pr_number"):
         if _dict(gate3.get("github")).get(key) != _dict(gate2.get("github")).get(key):
             errors.append(f"Gate 3 {key} differs from Gate 2. A new head starts Gate 2 again.")
