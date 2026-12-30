@@ -919,5 +919,54 @@ class FleetSeatTest(LockedTestsCase):
         self.assertFalse(payloadrules.lane_permits(local, {"runtime": "LOCAL", "requires": ["OWNER_EYES"]}))
 
 
+PLANNER_CHANGE = {"architecture": {"change_worker_roles": ["OWNER", "PLANNER"]}}
+
+
+class ArchitectureRoleTest(repo_fixture.ExampleCase):
+    """architecture.change_worker_roles names who can write an architecture packet."""
+
+    def architecture_packet(self, role: str = "PLANNER") -> dict:
+        packet = repo_fixture.read_json(
+            self.root, "docs/governance/examples/invalid/packet-architecture-change-by-planner.json"
+        )
+        packet = gatecheck.expand_placeholders(packet, self.context)
+        if role == "OWNER":
+            packet["provenance"]["worker"] = copy.deepcopy(OWNER)
+            packet["provenance"]["author"] = copy.deepcopy(OWNER)
+        return packet
+
+    def test_default_roles_keep_owner_only(self):
+        self.assert_rejected(
+            self.architecture_packet(),
+            "an architecture change packet requires worker role OWNER",
+        )
+
+    def test_planner_can_write_an_architecture_packet_when_the_list_permits_it(self):
+        self.assertEqual(self.errors(self.architecture_packet(), values=PLANNER_CHANGE), [])
+
+    def test_coder_cannot_write_an_architecture_packet(self):
+        packet = self.architecture_packet()
+        packet["provenance"]["worker"]["role"] = "CODER"
+        packet["provenance"]["worker"]["agent_id"] = "coder-example-01"
+        self.assert_rejected(
+            packet,
+            "an architecture change packet requires a worker role in architecture.change_worker_roles",
+            values=PLANNER_CHANGE,
+        )
+
+    def test_owner_signs_gate1_of_a_planner_architecture_packet(self):
+        payload = self.example("gate1-pass")
+        payload["architecture_change"] = True
+        payload["subsystem_scope"]["allowed_files"] = ["docs/design/ARCHITECTURE.md"]
+        payload["provenance"]["worker"]["role"] = "PLANNER"
+        self.assert_rejected(
+            payload,
+            "the owner signs the Gate 1 PASS of an architecture packet that a planner wrote",
+            values=PLANNER_CHANGE,
+        )
+        payload["provenance"]["author"] = copy.deepcopy(OWNER)
+        self.assertEqual(self.errors(payload, values=PLANNER_CHANGE), [])
+
+
 if __name__ == "__main__":
     unittest.main()

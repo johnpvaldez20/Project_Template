@@ -376,12 +376,57 @@ def _change_errors(payload: dict, arch: dict) -> list[str]:
     if not flagged:
         return []
     errors: list[str] = []
-    if _worker_role(payload) != "OWNER":
-        errors.append("an architecture change packet requires worker role OWNER")
+    errors.extend(_change_role_errors(payload, arch))
     if not touches:
         errors.append("architecture_change is true but allowed files do not include an architecture path")
     errors.extend(_change_scope_errors(payload, allowed, change_paths))
     return errors
+
+
+def change_roles(arch: dict) -> list[str]:
+    """Return the roles that can write an architecture packet. The default is OWNER."""
+    roles = arch.get("change_worker_roles")
+    if isinstance(roles, list) and roles:
+        return [role for role in roles if isinstance(role, str)]
+    return ["OWNER"]
+
+
+def _change_role_errors(payload: dict, arch: dict) -> list[str]:
+    roles = change_roles(arch)
+    role = _worker_role(payload)
+    errors: list[str] = []
+    if role not in roles:
+        if roles == ["OWNER"]:
+            errors.append("an architecture change packet requires worker role OWNER")
+        else:
+            errors.append(
+                "an architecture change packet requires a worker role in architecture.change_worker_roles"
+            )
+    if _planner_architecture(payload, arch) and payload.get("gate") == "G1_PLANNING":
+        if payload.get("verdict") == "PASS" and _author_role(payload) != "OWNER":
+            errors.append(
+                "the owner signs the Gate 1 PASS of an architecture packet that a planner wrote"
+            )
+    return errors
+
+
+def _planner_architecture(payload: dict, arch: dict) -> bool:
+    return (
+        payload.get("architecture_change") is True
+        and _worker_role(payload) == "PLANNER"
+        and "PLANNER" in change_roles(arch)
+    )
+
+
+def _author_role(payload: dict) -> str | None:
+    provenance = payload.get("provenance")
+    if not isinstance(provenance, dict):
+        return None
+    author = provenance.get("author")
+    if not isinstance(author, dict):
+        return None
+    role = author.get("role")
+    return role if isinstance(role, str) else None
 
 
 def _change_scope_errors(payload: dict, allowed: list[str], change_paths: list) -> list[str]:

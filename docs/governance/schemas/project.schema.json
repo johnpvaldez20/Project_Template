@@ -332,6 +332,13 @@
           "uniqueItems": true,
           "items": { "$ref": "common.schema.json#/$defs/scope_path" }
         },
+        "change_worker_roles": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["OWNER", "PLANNER"] },
+          "description": "Optional. Roles that can write an architecture packet. The default is OWNER only. With PLANNER in the list, the owner signs the Gate 1 PASS and the Gate 3 approval of that packet."
+        },
         "layers": {
           "type": "object",
           "minProperties": 1,

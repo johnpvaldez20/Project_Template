@@ -1,0 +1,11 @@
+{
+  "architecture": {
+    "change_worker_roles": [
+      "OWNER",
+      "PLANNER"
+    ]
+  },
+  "policy": {
+    "model_independence": true
+  }
+}
