@@ -161,6 +161,7 @@ A `revert_only` branch passes only when its diff is the exact inverse of one com
     The triggers come from the permitted events `pull_request` and `push`.
     An event that starts from text that a worker writes is an error.
     A workflow that runs on a pull request event uses no secret.
+    The denylist of product-stack names applies only while the project identity is the placeholder.
 14. A READY packet and a Gate 1 PASS cite known use cases.
 15. Allowed files sit under the declared layer, except exempt paths.
 16. Each cited constraint, each transition, and each forbidden transition names a regression test.
