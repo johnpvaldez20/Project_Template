@@ -52,10 +52,13 @@ def items(root: Path, project: dict) -> tuple[list[dict], list[str]]:
     return [row for row in rows if isinstance(row, dict)], []
 
 
-def ledger_errors(rows: list[dict], root: Path, use_cases: set[str]) -> list[str]:
+def ledger_errors(
+    rows: list[dict], root: Path, use_cases: set[str], machines: set[str] | None = None
+) -> list[str]:
     """Return the failure lines for a ledger that matches its schema."""
     errors: list[str] = []
     seen: set[Any] = set()
+    known_machines = machines if machines is not None else set()
     for row in rows:
         item_id = row.get("id")
         if item_id in seen:
@@ -68,6 +71,11 @@ def ledger_errors(rows: list[dict], root: Path, use_cases: set[str]) -> list[str
         for use_case in row.get("use_cases", []):
             if use_case not in use_cases:
                 errors.append(f"deferred item {item_id} cites the unknown use case {use_case}")
+        for machine in row.get("state_machines", []):
+            if machine not in known_machines:
+                errors.append(
+                    f"deferred item {item_id} cites the unknown state machine {machine}"
+                )
     return errors
 
 
@@ -98,6 +106,17 @@ def use_cases(root: Path, project: dict) -> set[str]:
         for row in rows
         for use_case in row.get("use_cases", [])
         if isinstance(use_case, str)
+    }
+
+
+def state_machines(root: Path, project: dict) -> set[str]:
+    """Return the state machines that the items of the ledger cite."""
+    rows, _errors = items(root, project)
+    return {
+        machine
+        for row in rows
+        for machine in row.get("state_machines", [])
+        if isinstance(machine, str)
     }
 
 

@@ -204,7 +204,8 @@ The files under `test_paths` are not in that count.
 3. When a plan leaves work out, add one item to the ledger. Give it the next packet id.
 4. List that id in `deferred_items` of the packet that left the work out.
 5. Cite a use case on the item when no packet cites that use case yet.
-6. Remove the item when you file the packet with that id.
+6. Cite a state machine on the item when no packet covers that machine yet.
+7. Remove the item when you file the packet with that id.
 
 A Gate 1 REJECT can propose the cut in `scope_decision`. The planner makes the change.
 
