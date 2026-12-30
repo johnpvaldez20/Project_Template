@@ -64,44 +64,45 @@ def coverage_errors(
     catalog, machines, load_problems = load_catalog(root, arch)
     if load_problems:
         return load_problems
-    cited, declared = _coverage_index(packets, deferred.use_cases(root, project))
-    return _missing_coverage(catalog, machines, cited, declared)
+    cited, planned = _coverage_index(packets, deferred.use_cases(root, project))
+    deferred_machines = deferred.state_machines(root, project)
+    return _missing_coverage(catalog, machines, cited, planned, deferred_machines)
 
 
 def _coverage_index(
     packets: list[tuple[Path, dict]], cited: set[str]
-) -> tuple[set[str], dict[str, list[set[str]]]]:
-    declared: dict[str, list[set[str]]] = {}
+) -> tuple[set[str], set[str]]:
+    planned: set[str] = set()
     for _path, payload in packets:
         if not isinstance(payload, dict):
             continue
         for use_case in _string_list(payload.get("use_cases")):
             cited.add(use_case)
-        names = _regression_names(payload)
-        for entity in _string_list(payload.get("state_machines")):
-            declared.setdefault(entity, []).append(names)
-    return cited, declared
+        planned.update(_regression_names(payload))
+    return cited, planned
 
 
 def _missing_coverage(
     catalog: dict[str, dict],
     machines: dict[str, dict],
     cited: set[str],
-    declared: dict[str, list[set[str]]],
+    planned: set[str],
+    deferred_machines: set[str],
 ) -> list[str]:
     problems: list[str] = []
     for use_case in sorted(catalog):
         if use_case not in cited:
             problems.append(f"use case {use_case} is not cited by a packet")
     for entity in sorted(machines):
-        if not _machine_covered(machines[entity], declared.get(entity, [])):
+        if entity in deferred_machines:
+            continue
+        if not _machine_covered(machines[entity], planned):
             problems.append(f"state machine {entity} is not covered by a packet")
     return problems
 
 
-def _machine_covered(machine: dict, groups: list[set[str]]) -> bool:
-    tests = machine_tests(machine)
-    return any(all(test in names for test in tests) for names in groups)
+def _machine_covered(machine: dict, planned: set[str]) -> bool:
+    return all(test in planned for test in machine_tests(machine))
 
 
 def import_errors(root: Path, files: list[str], project: dict) -> tuple[list[str], int]:

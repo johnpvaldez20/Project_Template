@@ -557,6 +557,59 @@ class DeferredLedgerTest(repo_fixture.RepoCopyCase):
         self.record(use_cases=["UC-99"])
         self.assert_fails_with("deferred item PKT-0002 cites the unknown use case UC-99")
 
+    def add_switch(self) -> None:
+        def machines(catalog):
+            catalog["machines"].append(
+                {
+                    "entity": "Switch",
+                    "linear": False,
+                    "initial": "off",
+                    "states": ["off", "on"],
+                    "transitions": [
+                        {"from": "off", "to": "on", "test": "switch_off_to_on"},
+                        {"from": "on", "to": "off", "test": "switch_on_to_off"},
+                    ],
+                }
+            )
+
+        repo_fixture.edit_json(self.root, "docs/design/fixtures/state-machines.json", machines)
+
+    def add_packet(self, packet_id: str, tests: list[str]) -> None:
+        packet = repo_fixture.read_json(self.root, self.PACKET)
+        packet["packet_id"] = packet_id
+        packet["state_machines"] = []
+        packet["subsystem_scope"]["depends_on_packets"] = ["PKT-0001"]
+        if packet_id == "PKT-0003":
+            packet["subsystem_scope"]["depends_on_packets"] = ["PKT-0002"]
+        packet["verification_plan"]["regression_tests"] = [
+            {
+                "name": "item_id_present_after_save",
+                "kind": "UNIT",
+                "asserts": "A saved item has an id.",
+            }
+        ] + [
+            {"name": name, "kind": "UNIT", "asserts": "The named rule holds in this test."}
+            for name in tests
+        ]
+        repo_fixture.write_json(self.root, f"docs/design/packets/{packet_id}.json", packet)
+
+    def test_transition_tests_across_packets_cover_a_machine(self):
+        self.add_switch()
+        self.assert_fails_with("state machine Switch is not covered by a packet")
+        self.add_packet("PKT-0002", ["switch_off_to_on"])
+        self.add_packet("PKT-0003", ["switch_on_to_off"])
+        self.assert_clean()
+
+    def test_item_of_the_ledger_covers_its_state_machine(self):
+        self.add_switch()
+        self.assert_fails_with("state machine Switch is not covered by a packet")
+        self.record(state_machines=["Switch"])
+        self.assert_clean()
+
+    def test_item_must_cite_a_known_state_machine(self):
+        self.record(state_machines=["Unknown"])
+        self.assert_fails_with("deferred item PKT-0002 cites the unknown state machine Unknown")
+
     def test_item_of_the_ledger_covers_its_use_case(self):
         def second_use_case(catalog):
             catalog["use_cases"].append(

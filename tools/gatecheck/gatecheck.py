@@ -598,9 +598,9 @@ def _check_ledger(
         errors = [f"{relative}: {item}" for item in found]
     count = 0
     if not errors:
-        catalog, _machines, _problems = architecture.load_catalog(root, project["architecture"])
+        catalog, machines, _problems = architecture.load_catalog(root, project["architecture"])
         count = len(document["deferred"])
-        errors = deferred.ledger_errors(document["deferred"], root, set(catalog))
+        errors = deferred.ledger_errors(document["deferred"], root, set(catalog), set(machines))
     report.record(errors, f"{relative} is a correct ledger of deferred work ({count} items)")
 
 
