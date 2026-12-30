@@ -154,6 +154,7 @@ A `revert_only` branch passes only when its diff is the exact inverse of one com
 14. A READY packet and a Gate 1 PASS cite known use cases.
 15. Allowed files sit under the declared layer, except exempt paths.
 16. Each cited constraint, each transition, and each forbidden transition names a regression test.
+    The checker counts the transition tests across all packets.
 17. An architecture edit is its own packet and the worker role is OWNER.
 18. Each source file in a layer follows `architecture.import_rules`.
 19. The tree has no forbidden construct from the project file.
@@ -165,6 +166,7 @@ A `revert_only` branch passes only when its diff is the exact inverse of one com
 25. With `policy.model_independence`, no model family judges its own work.
 26. An engine in `hosts.local_engines` has runtime `LOCAL`.
 27. The ledger of deferred work matches its schema. An item is not also a packet file.
+    An item can cite a state machine. That machine is then covered.
 28. Each deferred item of a packet is in the ledger, or it is a packet file.
 29. A final plan and a packet branch are in the limits of `policy.packet_limits`, or the packet has a `size_waiver`.
     Gate 1 counts the `allowed_files` entries outside `test_paths`.

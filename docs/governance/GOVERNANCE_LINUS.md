@@ -298,6 +298,7 @@ A packet lists the work that its plan left out in `deferred_items`.
 Each id in that list is an item of the ledger, or it is a packet file.
 The checker fails when it is not. Thus work that a plan left out is not lost.
 An item can cite a use case. That use case is then covered until a packet cites it.
+An item can cite a state machine. That machine is then covered until a packet covers it.
 Remove an item from the ledger when a packet file takes its id.
 
 Packet files in `docs/design/packets/` use `packet.schema.json`.
@@ -758,6 +759,9 @@ A packet that names a machine lists one regression test for each transition.
 It also lists one regression test for each forbidden transition.
 The test name is the `test` field on that transition.
 One test name is on one transition only.
+The checker counts the transition tests across all packets.
+A machine is covered when each of its tests is in a plan.
+A machine is also covered when the ledger defers that machine.
 The example machine is `Item`.
 Its states are `draft`, then `active`, then `archived`.
 
