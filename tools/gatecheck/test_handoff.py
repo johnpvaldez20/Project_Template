@@ -343,9 +343,6 @@ class ChainTest(HandoffCase):
         gate2["provenance"]["worker"]["agent_id"] = gate1["provenance"]["worker"]["agent_id"]
         return gate2
 
-    def test_one_payload_for_each_gate(self):
-        self.assert_payload_fails("two G2_CODING payloads", self.gate2(), self.gate2())
-
     def test_one_branch_for_each_packet(self):
         gate3 = self.gate3()
         gate3["github"]["branch"] = "pkt/PKT-0001-other-branch"
@@ -589,6 +586,118 @@ class FleetChainTest(HandoffCase):
         repo_fixture.edit_json(self.root, "docs/design/packets/PKT-0001.json", either)
         self.assertTrue(self.check(self.gate2()).is_clean())
         self.assertTrue(self.check(self.on_local_lane(self.gate2())).is_clean())
+
+
+class TimelineTest(HandoffCase):
+    """The checker reads many verdicts of each gate as one timeline."""
+
+    def stamp(self, payload: dict, produced_at: str, url_suffix: str) -> dict:
+        payload["provenance"]["produced_at"] = produced_at
+        payload["handoff_artifact"]["url"] = payload["handoff_artifact"]["url"] + url_suffix
+        return payload
+
+    def reject(self, review_round: int, next_step: str | None = None) -> dict:
+        payload = self.gate2()
+        payload["verdict"] = "REJECT_AND_REVERT"
+        payload["violations"] = ["NOISY_DIFF"]
+        payload["overseer_critique"] = (
+            "The diff changes the format of lines that the plan does not name."
+        )
+        payload["review_round"] = review_round
+        if next_step is not None:
+            payload["next_step"] = next_step
+        return payload
+
+    def stale(self, review_round: int) -> dict:
+        payload = self.gate2()
+        payload["verdict"] = "REJECT_STALE_BASE"
+        payload["github"]["merge_base_is_main_head"] = False
+        payload["violations"] = ["STALE_BASE"]
+        payload["overseer_critique"] = (
+            "The pull request base is not the current main head. Rebase the same branch and push it."
+        )
+        payload["review_round"] = review_round
+        return payload
+
+    def later_pass(self, review_round: int, produced_at: str, url_suffix: str) -> dict:
+        payload = self.stamp(self.gate2(), produced_at, url_suffix)
+        payload["review_round"] = review_round
+        return payload
+
+    def test_reject_then_pass_in_the_next_round_agrees(self):
+        gate1 = self.stamp(self.gate1(), "2026-11-28T18:00:00Z", "")
+        reject = self.stamp(self.reject(1), "2026-11-28T19:00:00Z", "-r1")
+        gate2 = self.later_pass(2, "2026-11-28T20:00:00Z", "-r2")
+        gate3 = self.stamp(self.gate3(), "2026-11-28T21:00:00Z", "")
+        gate3["gate2_verdict_url"] = gate2["handoff_artifact"]["url"]
+        report = self.check(gate1, reject, gate2, gate3)
+        self.assertTrue(report.is_clean(), str(report))
+
+    def test_first_review_round_must_be_one(self):
+        gate2 = self.gate2()
+        gate2["review_round"] = 2
+        self.assert_payload_fails("review_round 2 is not the timeline round 1", gate2)
+
+    def test_reject_adds_one_to_the_next_round(self):
+        reject = self.stamp(self.reject(1), "2026-11-28T19:00:00Z", "-r1")
+        gate2 = self.later_pass(1, "2026-11-28T20:00:00Z", "-r2")
+        self.assert_payload_fails("review_round 1 is not the timeline round 2", reject, gate2)
+
+    def test_stale_base_is_not_a_round(self):
+        stale = self.stamp(self.stale(1), "2026-11-28T19:00:00Z", "-stale")
+        gate2 = self.later_pass(1, "2026-11-28T20:00:00Z", "-r1")
+        report = self.check(self.gate1(), stale, gate2)
+        self.assertTrue(report.is_clean(), str(report))
+
+    def test_stale_base_must_not_add_a_round(self):
+        stale = self.stamp(self.stale(1), "2026-11-28T19:00:00Z", "-stale")
+        gate2 = self.later_pass(2, "2026-11-28T20:00:00Z", "-r2")
+        self.assert_payload_fails("review_round 2 is not the timeline round 1", stale, gate2)
+
+    def test_gate3_agrees_with_the_last_gate2_pass_on_its_head(self):
+        first = self.stamp(self.gate2(), "2026-11-28T19:00:00Z", "-a")
+        first["review_round"] = 1
+        reject = self.stamp(self.reject(1), "2026-11-28T20:00:00Z", "-r1")
+        second = self.later_pass(2, "2026-11-28T21:00:00Z", "-b")
+        gate3 = self.stamp(self.gate3(), "2026-11-28T22:00:00Z", "")
+        gate3["gate2_verdict_url"] = second["handoff_artifact"]["url"]
+        report = self.check(self.gate1(), first, reject, second, gate3)
+        self.assertTrue(report.is_clean(), str(report))
+
+    def test_gate3_must_not_cite_an_earlier_gate2_pass(self):
+        first = self.stamp(self.gate2(), "2026-11-28T19:00:00Z", "-a")
+        first["review_round"] = 1
+        reject = self.stamp(self.reject(1), "2026-11-28T20:00:00Z", "-r1")
+        second = self.later_pass(2, "2026-11-28T21:00:00Z", "-b")
+        gate3 = self.stamp(self.gate3(), "2026-11-28T22:00:00Z", "")
+        gate3["gate2_verdict_url"] = first["handoff_artifact"]["url"]
+        self.assert_payload_fails(
+            "Gate 3 gate2_verdict_url is not the last Gate 2 PASS on its head SHA",
+            first,
+            reject,
+            second,
+            gate3,
+        )
+
+    def test_gate2_after_return_to_gate1_needs_a_new_gate1_pass(self):
+        gate1 = self.stamp(self.gate1(), "2026-11-28T18:00:00Z", "")
+        reject = self.stamp(self.reject(1, "RETURN_TO_GATE1"), "2026-11-28T19:00:00Z", "-r1")
+        gate2 = self.later_pass(2, "2026-11-28T20:00:00Z", "-r2")
+        self.assert_payload_fails(
+            "After RETURN_TO_GATE1, a new Gate 1 PASS comes before the next Gate 2 verdict",
+            gate1,
+            reject,
+            gate2,
+        )
+
+    def test_new_gate1_pass_after_return_to_gate1_permits_gate2(self):
+        first = self.stamp(self.gate1(), "2026-11-28T18:00:00Z", "")
+        reject = self.stamp(self.reject(1, "RETURN_TO_GATE1"), "2026-11-28T19:00:00Z", "-r1")
+        second = self.stamp(self.gate1(), "2026-11-28T20:00:00Z", "-g1b")
+        gate2 = self.later_pass(2, "2026-11-28T21:00:00Z", "-r2")
+        gate2["gate1_verdict_url"] = second["handoff_artifact"]["url"]
+        report = self.check(first, reject, second, gate2)
+        self.assertTrue(report.is_clean(), str(report))
 
 
 class UnlockedChainTest(HandoffCase):

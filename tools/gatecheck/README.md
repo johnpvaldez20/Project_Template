@@ -54,7 +54,7 @@ python3 tools/gatecheck/gatecheck.py --payload gate1.json gate2.json gate3.json
 
 The checker applies the schema and the project rules.
 It compares each payload with the packet file in `docs/design/packets/`.
-It compares the payloads of one packet with each other.
+It compares the payloads of one packet with each other as one timeline.
 A real payload contains no `{{` token.
 
 ## Count the verdicts
@@ -173,6 +173,10 @@ A `revert_only` branch passes only when its diff is the exact inverse of one com
 31. With a fleet, the author of a verdict has the family of its gate, or the author is the owner.
 32. With a fleet, the coder agrees with one lane, and that lane can take the packet.
 33. With `policy.gate2_round_limit`, a Gate 2 reject at the limit moves the packet or returns it to Gate 1.
+    The checker reads many verdicts of each gate as one timeline.
+    Each `REJECT_AND_REVERT` adds one to `review_round`. A stale base is not a round.
+    Gate 3 agrees with the last Gate 2 PASS on its head SHA.
+    After `RETURN_TO_GATE1`, a new Gate 1 PASS comes before the next Gate 2 verdict.
 34. A packet with `gatekeeper_packet` true has a worker with the role GATEKEEPER or OWNER.
 35. After adoption, a branch that is not a packet branch matches `scope.other_branches`, or it fails.
 36. A binary file is in `allowed_files` by its exact name, or the `scope` check fails with `BINARY_FILE`.

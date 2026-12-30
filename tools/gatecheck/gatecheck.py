@@ -281,7 +281,7 @@ def check_payload_files(
                 f"for {payload.get('packet_id')}{note}",
             )
             checked.append(payload)
-    if len(checked) > 1:
+    if checked:
         report.record(handoff.chain_errors(checked, project), "the payloads of each packet agree")
     return report
 
