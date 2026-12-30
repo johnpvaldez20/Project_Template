@@ -281,6 +281,8 @@ Do not put the product name in `docs/governance/`.
 Do not put the product name in the schemas.
 Do not put the product name in `.github/` templates.
 Do not put the product name in `tools/gatecheck/`.
+While the project identity is the placeholder, those paths must not name a product stack.
+After adoption, the denylist is off. The project can name its build tool.
 Do not edit `tools/gatecheck/testdata/template_repo.json`. The tests of the checker use it.
 Do not store `issue_number` in a packet file.
 Do not store `base_sha` in a packet file.

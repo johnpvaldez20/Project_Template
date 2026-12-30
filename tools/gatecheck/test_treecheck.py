@@ -466,11 +466,16 @@ class ProjectWorkflowTest(repo_fixture.AdoptedRepoCase):
         repo_fixture.write_text(self.root, ".github/dependabot.yml", text)
         self.assert_clean()
 
-    def test_project_issue_form_must_stay_neutral(self):
+    def test_project_issue_form_can_name_its_build_tool(self):
         repo_fixture.write_text(
             self.root, ".github/ISSUE_TEMPLATE/other.yml", HEADER + "name: " + "car" + "go form\n"
         )
-        self.assert_fails_with(".github/ISSUE_TEMPLATE/other.yml contains non-neutral text")
+        self.assert_clean()
+
+    def test_project_governance_page_can_name_its_build_tool(self):
+        path = self.root / "docs/governance/README.md"
+        path.write_text(path.read_text(encoding="utf-8") + "\nRun " + "car" + "go test.\n", encoding="utf-8")
+        self.assert_clean()
 
 
 class SecretTest(repo_fixture.RepoCopyCase):
