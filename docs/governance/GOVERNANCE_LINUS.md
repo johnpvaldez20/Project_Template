@@ -275,9 +275,12 @@ A plan passes only when all of these are true.
     A REJECT can come before the tests exist.
     When `policy.locked_tests` is true, each READY packet and each PASS names `test_paths`.
 11. `policy.packet_limits` can limit the size of a packet.
-    `max_files` is the most entries in `allowed_files`.
+    `max_files` is the most entries in `allowed_files` outside `test_paths`.
+    Gate 1 counts those entries, as the `scope` check does.
+    With `max_files` set, a directory entry outside `test_paths` is an error.
     The `scope` check also counts the modified files and the changed lines of the branch.
     The count does not include the files under `test_paths`.
+    A binary file fails with `BINARY_FILE` unless `allowed_files` names that exact file.
     A packet above a limit is two packets.
     The gatekeeper can grant `size_waiver` with a reason of at least 30 characters.
     The packet file and the PASS state the same waiver.

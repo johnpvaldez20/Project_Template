@@ -292,6 +292,23 @@ class PullRequestTest(GitRepoCase):
         self.assertTrue(report.is_clean(), str(report))
         self.assertTrue(any("is not a packet branch" in line for line in report.facts))
 
+    def test_binary_file_needs_an_exact_allowed_file(self):
+        self._base_scope(["src/domain/"])
+        self.git("checkout", "-q", "-b", BRANCH)
+        (self.root / "src/domain/blob.bin").write_bytes(b"\xff\xfe\x00\x01")
+        self.write("src/domain/item.md")
+        self.commit("add a binary file under a directory entry")
+        self.assert_pr_fails("BINARY_FILE: src/domain/blob.bin")
+
+    def test_binary_file_named_exactly_in_allowed_files_passes(self):
+        self._base_scope(["src/domain/blob.bin"])
+        self.git("checkout", "-q", "-b", BRANCH)
+        (self.root / "src/domain/blob.bin").write_bytes(b"\xff\xfe\x00\x01")
+        self.write("src/domain/item.md")
+        self.commit("add a named binary file and the item record")
+        report = self.check()
+        self.assertFalse(any("BINARY_FILE" in line for line in report.failures), str(report))
+
     def test_packet_branch_with_a_wrong_name_fails(self):
         self.git("checkout", "-q", "-b", "pkt/item-record")
         self.write("src/domain/item.md")

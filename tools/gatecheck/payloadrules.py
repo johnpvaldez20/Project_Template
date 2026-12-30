@@ -447,18 +447,38 @@ def _tests_block_errors(payload: dict, paths: list[str]) -> list[str]:
 
 
 def _size_errors(payload: dict, project: dict) -> list[str]:
-    """A final plan lists no more entries in allowed_files than the project limit."""
+    """A final plan lists no more product entries in allowed_files than the project limit.
+
+    Gate 1 counts the entries outside test_paths, as the scope check does.
+    """
     limit = packet_limit(project, "max_files")
     if limit is None or payload.get("gate") not in ("PACKET", "G1_PLANNING"):
         return []
     if not _plan_is_final(payload) or size_is_waived(payload):
         return []
-    count = len(allowed_files(payload))
-    if count <= limit:
-        return []
+    counted = _product_allowed_files(payload)
+    errors = [
+        f"allowed_files names the directory {entry} outside test_paths. "
+        "With max_files set, name each product file."
+        for entry in counted
+        if entry.endswith("/")
+    ]
+    count = len(counted)
+    if count > limit:
+        errors.append(
+            f"allowed_files has {count} entries. policy.packet_limits.max_files is {limit}. "
+            "Split the packet, or record size_waiver."
+        )
+    return errors
+
+
+def _product_allowed_files(payload: dict) -> list[str]:
+    """Return allowed_files entries that are outside test_paths."""
+    locked = locked_paths(payload)
     return [
-        f"allowed_files has {count} entries. policy.packet_limits.max_files is {limit}. "
-        "Split the packet, or record size_waiver."
+        entry
+        for entry in allowed_files(payload)
+        if not any(path_covers(path, entry) or entry == path for path in locked)
     ]
 
 

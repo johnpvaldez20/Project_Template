@@ -221,7 +221,7 @@
           "properties": {
             "max_files": {
               "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }],
-              "description": "The most entries in allowed_files of a final plan. Also the most files that a packet branch modifies outside test_paths."
+              "description": "The most entries in allowed_files of a final plan outside test_paths. Also the most files that a packet branch modifies outside test_paths."
             },
             "max_changed_lines": {
               "anyOf": [{ "type": "integer", "minimum": 1 }, { "type": "null" }],

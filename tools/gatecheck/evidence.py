@@ -156,6 +156,7 @@ def _check_branch(
         return
     _check_new_packet_privilege(found, root, packet_id, packet, merge_base)
     _check_scope(found, project, packet_id, packet, changed, protected)
+    _check_binary_files(found, root, packet, changed, commits)
     locked = _locked_files(found, root, packet_id, packet, commits[1])
     _check_planned_tests(found, root, packet_id, packet, locked, commits[1])
     _check_size(found, root, project, packet_id, packet, commits)
@@ -338,6 +339,33 @@ def _check_protected(found: Findings, packet: dict, protected: list[str]) -> Non
         return
     for line in payloadrules.gatekeeper_packet_role_errors(packet):
         found.error(line)
+
+
+def _check_binary_files(
+    found: Findings,
+    root: Path,
+    packet: dict,
+    changed: list[str],
+    commits: tuple[str, str],
+) -> None:
+    """A binary file must be named exactly in allowed_files."""
+    allowed = set(payloadrules.allowed_files(packet))
+    for path in _binary_paths(root, *commits):
+        if path in changed and path not in allowed:
+            found.error(
+                f"BINARY_FILE: {path} is a binary file. "
+                "Name that exact file in allowed_files."
+            )
+
+
+def _binary_paths(root: Path, merge_base: str, head: str) -> list[str]:
+    text = _git(root, "diff", "--numstat", "--no-renames", "-z", merge_base, head, strip=False)
+    found: list[str] = []
+    for row in text.split("\0"):
+        fields = row.split("\t", 2)
+        if len(fields) == 3 and fields[0] == "-" and fields[1] == "-":
+            found.append(fields[2])
+    return found
 
 
 def _check_size(
