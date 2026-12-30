@@ -35,6 +35,7 @@ import repofiles
 import schema_validate
 import stats
 import treecheck
+from paths import PACKETS_DIR
 
 MIN_PYTHON = (3, 9)
 
@@ -45,7 +46,6 @@ EXAMPLES_DIR = "docs/governance/examples"
 EXAMPLE_ARCHITECTURE = "docs/governance/examples/architecture.json"
 EXAMPLE_INDEX = "docs/governance/examples/README.md"
 SET_VALUES = "project-values.json"
-PACKETS_DIR = "docs/design/packets"
 CONFIG_PATH = ".governance/project.json"
 
 GATE_FILES = {

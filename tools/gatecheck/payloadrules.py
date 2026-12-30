@@ -18,6 +18,7 @@ from typing import Any
 import architecture
 import deferred
 import projectfile
+from paths import PACKETS_DIR, path_is_normal
 
 VERDICT_GATES = ("G1_PLANNING", "G2_CODING", "G3_QA_MERGE")
 PRIVILEGED_ROLES = {"GATEKEEPER": "gatekeeper", "OWNER": "owner"}
@@ -140,14 +141,6 @@ def regression_test_names(payload: dict) -> set[str]:
     return {
         item["name"] for item in tests if isinstance(item, dict) and isinstance(item.get("name"), str)
     }
-
-
-def path_is_normal(path: str) -> bool:
-    """False for an empty segment, a . segment, and a .. segment."""
-    parts = path.split("/")
-    if len(parts) > 1 and parts[-1] == "":
-        parts = parts[:-1]
-    return all(part not in ("", ".", "..") for part in parts)
 
 
 def forbidden_packet_keys(value: Any) -> list[str]:
@@ -476,7 +469,7 @@ def _amendment_blocked(path: str, payload: dict, project: dict) -> bool:
     patterns = project["scope"]["amendment_path_patterns"]
     if not any(re.search(pattern, path) for pattern in patterns):
         return False
-    own = f"docs/design/packets/{payload.get('packet_id')}.json"
+    own = f"{PACKETS_DIR}/{payload.get('packet_id')}.json"
     return path.rstrip("/") != own
 
 

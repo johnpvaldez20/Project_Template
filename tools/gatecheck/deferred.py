@@ -19,8 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import projectfile
-
-PACKETS_DIR = "docs/design/packets"
+from paths import PACKETS_DIR
 
 
 def ledger_path(project: dict) -> str | None:

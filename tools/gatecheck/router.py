@@ -31,8 +31,7 @@ from typing import Any, Callable
 
 import gatecheck
 import payloadrules
-
-PACKETS_DIR = "docs/design/packets"
+from paths import PACKETS_DIR
 READY_LABEL = "gate-1:pass"
 MOVE_LABEL = "gate-2:move-lane"
 MERGED_LABEL = "gate-3:merge-approved"
