@@ -84,13 +84,7 @@ def plan(packets: dict[str, dict], issues: list[dict], project: dict, choices: d
     lanes = project["fleet"]["lanes"]
     tracked = _tracking_issues(issues, project)
     merged = {packet_id for packet_id, issue in tracked.items() if _is_merged(issue)}
-    busy = {
-        lane
-        for issue in tracked.values()
-        if issue["open"] and MOVE_LABEL not in issue["labels"]
-        for lane in [_lane_of(issue, lanes)]
-        if lane is not None
-    }
+    busy = _busy_lanes(tracked, lanes)
     steps: list[dict] = []
     for packet_id in sorted(packets):
         issue = tracked.get(packet_id)
@@ -101,6 +95,17 @@ def plan(packets: dict[str, dict], issues: list[dict], project: dict, choices: d
             busy.add(step["lane"])
         steps.append(dict(step, packet=packet_id, issue=issue["number"]))
     return steps
+
+
+def _busy_lanes(tracked: dict[str, dict], lanes: list[dict]) -> set[str]:
+    busy: set[str] = set()
+    for issue in tracked.values():
+        if not issue["open"] or MOVE_LABEL in issue["labels"]:
+            continue
+        lane = _lane_of(issue, lanes)
+        if lane is not None:
+            busy.add(lane)
+    return busy
 
 
 def _tracking_issues(issues: list[dict], project: dict) -> dict[str, dict]:
