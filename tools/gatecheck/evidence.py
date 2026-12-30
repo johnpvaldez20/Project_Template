@@ -90,7 +90,7 @@ def _measure(
     for path in changed:
         found.fact(f"modified {path}" + (" (protected)" if path in protected else ""))
     found.fact(f"touches_protected_paths {'true' if protected else 'false'}")
-    _check_branch(found, root, project, branch, (merge_base, head), changed, protected)
+    _check_branch(found, root, project, branch, (merge_base, head), changed, protected, base)
 
 
 def _default_base(env: Mapping[str, str]) -> str:
@@ -137,6 +137,7 @@ def _check_branch(
     commits: tuple[str, str],
     changed: list[str],
     protected: list[str],
+    base: str,
 ) -> None:
     """Apply the packet rules to the diff from the merge base to the head."""
     merge_base = commits[0]
@@ -148,10 +149,7 @@ def _check_branch(
         )
         return
     if packet_id is None:
-        found.fact(
-            f"branch {branch} is not a packet branch. The packet scope rules do not apply. "
-            "The owner must review this pull request."
-        )
+        _check_other_branch(found, root, project, branch, commits, changed, base)
         return
     packet = _load_packet(found, root, packet_id, merge_base, commits[1])
     if packet is None:
@@ -167,6 +165,88 @@ def _packet_id(branch: str, project: dict) -> str | None:
     prefix = re.escape(project["packet"]["id_prefix"])
     match = re.fullmatch(rf"pkt/({prefix}-[0-9]{{4,}})-[a-z0-9]+(?:-[a-z0-9]+)*", branch)
     return match.group(1) if match else None
+
+
+def _check_other_branch(
+    found: Findings,
+    root: Path,
+    project: dict,
+    branch: str,
+    commits: tuple[str, str],
+    changed: list[str],
+    base: str,
+) -> None:
+    """Apply the other-branch rules. The template keeps a notice."""
+    if projectfile.is_template(project):
+        found.fact(
+            f"branch {branch} is not a packet branch. The packet scope rules do not apply. "
+            "The owner must review this pull request."
+        )
+        return
+    rule = _other_branch_rule(project, branch)
+    if rule is None:
+        found.error(
+            f"NOT_A_PACKET_BRANCH: branch {branch} is not a packet branch "
+            "and does not match scope.other_branches."
+        )
+        return
+    if rule.get("revert_only") is True:
+        _check_revert_only(found, root, branch, commits, base)
+        return
+    _check_other_allowed(found, branch, rule, changed)
+
+
+def _other_branch_rule(project: dict, branch: str) -> dict | None:
+    for item in project["scope"].get("other_branches", []):
+        if isinstance(item, dict) and re.search(item.get("pattern", ""), branch):
+            return item
+    return None
+
+
+def _check_other_allowed(found: Findings, branch: str, rule: dict, changed: list[str]) -> None:
+    allowed = [item for item in rule.get("allowed_files", []) if isinstance(item, str)]
+    outside = [
+        path
+        for path in changed
+        if not any(payloadrules.paths_overlap(entry, path) for entry in allowed)
+    ]
+    for path in outside:
+        found.error(f"SCOPE_VIOLATION: {path} is not in the allowed_files of branch {branch}")
+    if not outside:
+        found.fact(f"each modified file is in the allowed_files of branch {branch}")
+
+
+def _check_revert_only(
+    found: Findings, root: Path, branch: str, commits: tuple[str, str], base: str
+) -> None:
+    merge_base, head = commits
+    inverse = _diff_text(root, head, merge_base)
+    if inverse and _matches_base_commit(root, base, inverse):
+        found.fact(f"branch {branch} is the exact inverse of one commit on the base branch")
+        return
+    found.error(
+        f"REVERT_NOT_INVERSE: branch {branch} is revert_only. "
+        "Its diff must be the exact inverse of one commit on the base branch."
+    )
+
+
+def _matches_base_commit(root: Path, base: str, inverse: str) -> bool:
+    for commit in _git(root, "rev-list", "--no-merges", base).splitlines():
+        parent = _commit_parent(root, commit)
+        if parent is not None and _diff_text(root, parent, commit) == inverse:
+            return True
+    return False
+
+
+def _commit_parent(root: Path, commit: str) -> str | None:
+    try:
+        return _git(root, "rev-parse", "--verify", "--quiet", f"{commit}^")
+    except GitError:
+        return None
+
+
+def _diff_text(root: Path, left: str, right: str) -> str:
+    return _git(root, "diff", "--no-renames", "--binary", left, right, strip=False)
 
 
 def _load_packet(

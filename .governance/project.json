@@ -42,7 +42,8 @@
     "amendment_path_patterns": [
       "^docs/design/packets/",
       "^docs/design/deferred\\.json$"
-    ]
+    ],
+    "other_branches": []
   },
   "verification": {
     "command_prefixes": ["python3 ", "git "]

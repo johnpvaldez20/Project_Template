@@ -58,16 +58,17 @@ You choose the SPDX id. Put the text in `LICENSES/`.
 1. List allowed top-level names in `scope.allowed_top_level`.
 2. List protected path patterns in `scope.protected_path_patterns`.
 3. List packet-amendment patterns in `scope.amendment_path_patterns`.
-4. List command prefixes in `verification.command_prefixes`.
-5. List local-only lane capabilities in `lane.local_only_requires`.
+4. List permitted other branches in `scope.other_branches`. After adoption, a branch with another name fails.
+5. List command prefixes in `verification.command_prefixes`.
+6. List local-only lane capabilities in `lane.local_only_requires`.
    List each engine that runs only on the owner machine in `hosts.local_engines`.
-6. Set `ci.job_name` to the required check name.
-7. Put that same name on the workflow job and in `.github/rulesets/main.json`.
-8. Set `ci.required_checks` and `ci.check_commands`.
-9. Copy each command into `.github/workflows/ci.yml`.
-10. Keep `pull_request` in the workflow `on` block.
-11. Keep the checkout step as it is. It checks out the head SHA with the full history.
-12. Pin each new action to a full commit SHA.
+7. Set `ci.job_name` to the required check name.
+8. Put that same name on the workflow job and in `.github/rulesets/main.json`.
+9. Set `ci.required_checks` and `ci.check_commands`.
+10. Copy each command into `.github/workflows/ci.yml`.
+11. Keep `pull_request` in the workflow `on` block.
+12. Keep the checkout step as it is. It checks out the head SHA with the full history.
+13. Pin each new action to a full commit SHA.
 
 Keep the patterns that protect the gate documents, the workflows, the project file, `CODEOWNERS`, and `tools/gatecheck/`.
 The checker fails when one of them is not protected.
