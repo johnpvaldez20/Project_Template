@@ -172,6 +172,12 @@ class EachWorkflowTest(WorkflowCase):
         self.other(self.STEP + "      # Do not use pull_request_target here.\n")
         self.assert_clean()
 
+    def test_workflow_outside_the_yaml_subset_fails(self):
+        self.other(self.STEP)
+        path = self.root / ".github/workflows/other.yml"
+        path.write_text(path.read_text(encoding="utf-8") + "extra: &base value\n", encoding="utf-8")
+        self.assert_fails_with(".github/workflows/other.yml: YAML subset:")
+
 
 class RulesetTest(repo_fixture.RepoCopyCase):
     def rule(self, name: str, change) -> None:
@@ -287,6 +293,12 @@ class IssueFormTest(repo_fixture.RepoCopyCase):
     def test_form_of_this_repository_has_a_layer_field(self):
         text = (repo_fixture.SOURCE_ROOT / FORM).read_text(encoding="utf-8")
         self.assertIn("    id: layer\n", text)
+
+    def test_form_outside_the_yaml_subset_fails(self):
+        self.form(["domain", "application", "presentation", "infrastructure"])
+        path = self.root / FORM
+        path.write_text(path.read_text(encoding="utf-8") + "extra: {a: 1}\n", encoding="utf-8")
+        self.assert_fails_with(f"{FORM}: YAML subset:")
 
 
 MARKDOWN_HEADER = repo_fixture.markdown_header()

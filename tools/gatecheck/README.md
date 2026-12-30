@@ -151,6 +151,8 @@ A `revert_only` branch passes only when its diff is the exact inverse of one com
 10. CI evidence for Gate 3 matches the head SHA and the configured checks. Each test counter is present.
 11. SPDX headers match the project file where the format allows a header.
 12. Top-level names, `CODEOWNERS`, the workflows, and the ruleset file match the project file.
+    Each workflow and the work packet form use the YAML subset in `yamlsubset.py`.
+    Text outside that subset is an error.
 13. Each action is pinned to a full commit SHA. Each workflow has a `permissions` block.
 14. A READY packet and a Gate 1 PASS cite known use cases.
 15. Allowed files sit under the declared layer, except exempt paths.
@@ -203,6 +205,7 @@ A `revert_only` branch passes only when its diff is the exact inverse of one com
 | `evidence.py` | The pull request check and the report check. |
 | `projectfile.py` | Rules on the project file that a schema cannot state. |
 | `treecheck.py` | Headers, owners, workflows, ruleset, constructs, and secrets. |
+| `yamlsubset.py` | The YAML subset of the workflows and the issue form. |
 | `repofiles.py` | The list of repository files. A file that Git ignores is not content. |
 | `schema_validate.py` | The JSON Schema subset that the schemas use. |
 | `complexity.py` | The cyclomatic complexity of each function. |
