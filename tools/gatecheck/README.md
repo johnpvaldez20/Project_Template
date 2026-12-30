@@ -142,6 +142,7 @@ A `revert_only` branch passes only when its diff is the exact inverse of one com
    A schema pattern uses ASCII classes. `$` matches only the end of the text.
 4. Invalid examples fail the schema or a project rule. Each one has a row in the examples page.
    An example set has its own project values. The payloads of its chain agree with each other.
+   A set can hold many verdicts of one gate. An invalid payload then replaces the valid payload with the same URL.
 5. Packet ids match file names and the configured prefix.
 6. Dependencies exist and do not cycle.
 7. Scopes overlap only when one packet depends on the other.
