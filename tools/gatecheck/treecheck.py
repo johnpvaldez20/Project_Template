@@ -22,7 +22,6 @@ WORKFLOWS_DIR = ".github/workflows/"
 PRODUCT_CI_PATHS = (WORKFLOWS_DIR, ".github/dependabot.yml")
 RULESET_PATH = ".github/rulesets/main.json"
 ISSUE_FORM = ".github/ISSUE_TEMPLATE/work-packet.yml"
-PR_CHECK = "gatecheck.py --pr"
 REQUIRED_RULES = (
     "deletion",
     "non_fast_forward",
@@ -120,8 +119,10 @@ def workflow_errors(root: Path, files: list[str], project: dict) -> list[str] | 
     if name not in files:
         return [f"missing {name}"]
     errors = _subset_errors(root, name)
-    code = _yaml_code(_read_text(root / name))
-    errors.extend(_ci_workflow_errors(code, project) + _step_order_errors(code, project))
+    text = _read_text(root / name)
+    code = _yaml_code(text)
+    errors.extend(_ci_workflow_errors(code, project))
+    errors.extend(_ci_structure_errors(text, project))
     for path in files:
         if path.startswith(WORKFLOWS_DIR) and path.endswith((".yml", ".yaml")):
             if path != name:
@@ -170,20 +171,95 @@ def _ci_workflow_errors(code: str, project: dict) -> list[str]:
     return errors
 
 
-def _step_order_errors(code: str, project: dict) -> list[str]:
-    """With locked tests, the pull request check runs before the test check.
+def _ci_structure_errors(text: str, project: dict) -> list[str]:
+    """Each required check is one step. The run value is the exact command."""
+    try:
+        data = yamlsubset.load(text)
+    except yamlsubset.YamlSubsetError:
+        return []
+    if not isinstance(data, dict):
+        return ["workflow must be a mapping"]
+    errors = _ci_flag_errors(data)
+    job = _required_job(data, project)
+    if job is None:
+        return errors
+    if "if" in job:
+        errors.append("the checker rejects an if on the required job")
+    steps = job.get("steps")
+    if not isinstance(steps, list):
+        return errors
+    errors.extend(_required_step_errors(steps, project))
+    errors.extend(_scope_order_errors(steps, project))
+    return errors
+
+
+def _required_job(data: dict, project: dict) -> dict | None:
+    jobs = data.get("jobs")
+    if not isinstance(jobs, dict):
+        return None
+    job = jobs.get(project["ci"]["job_name"])
+    return job if isinstance(job, dict) else None
+
+
+def _ci_flag_errors(data: dict) -> list[str]:
+    errors: list[str] = []
+    jobs = data.get("jobs")
+    if not isinstance(jobs, dict):
+        return errors
+    for job in jobs.values():
+        errors.extend(_job_flag_errors(job))
+    return errors
+
+
+def _job_flag_errors(job: object) -> list[str]:
+    if not isinstance(job, dict):
+        return []
+    errors: list[str] = []
+    if "continue-on-error" in job:
+        errors.append("the checker rejects continue-on-error")
+    for step in job.get("steps") or []:
+        errors.extend(_step_flag_errors(step))
+    return errors
+
+
+def _step_flag_errors(step: object) -> list[str]:
+    if not isinstance(step, dict):
+        return []
+    errors: list[str] = []
+    if "continue-on-error" in step:
+        errors.append("the checker rejects continue-on-error")
+    run = step.get("run")
+    if isinstance(run, str) and "${{" in run:
+        errors.append("the checker rejects ${{ in a run value")
+    return errors
+
+
+def _required_step_errors(steps: list, project: dict) -> list[str]:
+    errors: list[str] = []
+    commands = project["ci"]["check_commands"]
+    for name in project["ci"]["required_checks"]:
+        matched = [
+            step for step in steps if isinstance(step, dict) and step.get("name") == name
+        ]
+        if len(matched) != 1:
+            errors.append(f"required check {name} is one step")
+            continue
+        if matched[0].get("run") != commands.get(name):
+            errors.append(f"required check {name} must run the exact command")
+    return errors
+
+
+def _scope_order_errors(steps: list, project: dict) -> list[str]:
+    """The scope step comes before the test step by its position.
 
     A step that fails stops the job. The tests fail in the red run.
     That run must print the tests hash.
     """
-    if project["policy"].get("locked_tests") is not True:
+    names = [step.get("name") for step in steps if isinstance(step, dict)]
+    test = project["ci"]["test_check"]
+    if "scope" not in names or test not in names:
         return []
-    commands = project["ci"]["check_commands"]
-    test = commands.get(project["ci"]["test_check"], "")
-    scope = [command for command in commands.values() if command.endswith(PR_CHECK)]
-    if not scope or test not in code or scope[0] not in code:
-        return []
-    if code.index(scope[0]) < code.index(test):
+    if names.index("scope") < names.index(test):
         return []
     return [
         "the pull request check must run before the test check. "

@@ -535,6 +535,10 @@ A pull request that opens after the test already passes has no red run.
 
 The required check name is `ci.job_name` in the project file.
 The commands are `ci.check_commands`.
+Each required check is one step. The `run` value is the exact command.
+The checker rejects `continue-on-error`.
+The checker rejects an `if` on the required job.
+The checker rejects `${{` in a `run` value.
 The checker fails when the workflow omits a command or omits `pull_request`.
 The same job checks the architecture catalog from the project file.
 
@@ -563,7 +567,7 @@ It then fails when no file is under those paths.
 It then fails when a planned regression test is not in a file under those paths.
 The `scope` step runs before each test step. A step that fails stops the job.
 The tests fail in the red run, and that run must print the hash.
-When `policy.locked_tests` is true, the checker fails on the other order.
+The checker fails when the `scope` step is not before the `test` step by its position.
 The `scope` check prints `lines_changed` for a packet branch.
 It fails with `PACKET_TOO_LARGE` when the branch is above a limit of `policy.packet_limits`.
 It reads `size_waiver` from the packet file of the base commit.
