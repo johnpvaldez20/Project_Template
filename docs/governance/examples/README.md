@@ -50,6 +50,7 @@ The checker fails when a row is missing.
 | `packet-missing-transition-test` | Packet omits a state-transition test |
 | `packet-path-leaves-the-layer` | An allowed file has a `..` segment |
 | `packet-coder-lists-the-checker` | A worker packet lists the gate checker |
+| `packet-gatekeeper-packet-with-a-planner-worker` | A packet with `gatekeeper_packet` true has a planner worker |
 | `packet-owner-role-with-worker-id` | Role OWNER with an id that is not an owner id |
 | `gate2-pass-with-out-of-scope-files` | PASS with a file outside scope |
 | `gate2-ollama-model-claims-cloud-runtime` | OLLAMA model with runtime CLOUD |

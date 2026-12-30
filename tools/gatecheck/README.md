@@ -123,6 +123,7 @@ That packet fails with `PRIVILEGE_NOT_ON_BASE`. File such a packet on the base b
 A normal packet keeps the flow with one branch.
 It fails on a file outside `allowed_files`.
 It fails on a protected path without a gatekeeper packet.
+A packet with `gatekeeper_packet` true needs a worker with the role GATEKEEPER or OWNER.
 It fails when a planned regression test is not in the tree of the head commit.
 For a packet with `test_paths`, it prints `tests_hash`: one hash of the locked tests on the head commit.
 It then fails when no file is under those paths.
@@ -166,6 +167,7 @@ It fails when the branch is above a limit of `policy.packet_limits` and the pack
 31. With a fleet, the author of a verdict has the family of its gate, or the author is the owner.
 32. With a fleet, the coder agrees with one lane, and that lane can take the packet.
 33. With `policy.gate2_round_limit`, a Gate 2 reject at the limit moves the packet or returns it to Gate 1.
+34. A packet with `gatekeeper_packet` true has a worker with the role GATEKEEPER or OWNER.
 
 ## Modules
 

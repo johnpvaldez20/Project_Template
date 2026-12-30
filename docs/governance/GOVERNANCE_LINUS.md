@@ -542,6 +542,7 @@ That packet fails with `PRIVILEGE_NOT_ON_BASE`. File such a packet on the base b
 A normal packet keeps the flow with one branch.
 It fails on a file outside `allowed_files`.
 It fails on a protected path without a gatekeeper packet.
+A packet with `gatekeeper_packet` true needs a worker with the role GATEKEEPER or OWNER.
 It fails when a planned regression test is not in the tree of the head commit.
 For a packet with `test_paths`, it prints `tests_hash`.
 It then fails when no file is under those paths.
@@ -642,6 +643,7 @@ A worker packet may name its own packet file.
 It may not name another packet file.
 The ledger of deferred work is also an amendment path. A worker packet may not name it.
 `gatekeeper_packet` true is required for a protected path and for another packet file.
+A packet with `gatekeeper_packet` true needs a worker with the role GATEKEEPER or OWNER.
 File a packet with `gatekeeper_packet`, `architecture_change`, or `size_waiver` on the base branch first.
 A packet that is new on its branch cannot use those privileges.
 

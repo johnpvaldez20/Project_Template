@@ -121,6 +121,20 @@ class PullRequestTest(GitRepoCase):
         self.commit("change the workflow")
         self.assert_pr_fails("PROTECTED_PATH: .github/workflows/ci.yml needs a packet with gatekeeper_packet true")
 
+    def test_gatekeeper_packet_needs_a_privileged_worker(self):
+        def mark(packet):
+            packet["subsystem_scope"]["allowed_files"].append(".github/workflows/ci.yml")
+            packet["gatekeeper_packet"] = True
+
+        self.edit_packet(mark)
+        self.commit("set a gatekeeper packet with a planner worker")
+        self.git("checkout", "-q", "-b", BRANCH)
+        self._append(".github/workflows/ci.yml", "# changed\n" + "# " + TESTS.replace("\n", " ") + "\n")
+        self.commit("change the workflow")
+        self.assert_pr_fails(
+            "gatekeeper_packet true needs a worker with the role GATEKEEPER or OWNER"
+        )
+
     def test_gatekeeper_packet_can_change_a_protected_file(self):
         self._base_scope([".github/workflows/ci.yml"], gatekeeper_packet=True)
         self.git("checkout", "-q", "-b", BRANCH)
@@ -325,6 +339,14 @@ class PullRequestTest(GitRepoCase):
         def widen(packet):
             packet["subsystem_scope"]["allowed_files"].extend(extra)
             packet["gatekeeper_packet"] = gatekeeper_packet
+            if gatekeeper_packet:
+                packet["provenance"]["worker"] = {
+                    "agent_id": "owner-example",
+                    "role": "OWNER",
+                    "runtime": "LOCAL",
+                    "host": {"kind": "OWNER_MACHINE", "name": "owner-host"},
+                    "model": {"provider": "HUMAN", "name": "owner"},
+                }
 
         self.edit_packet(widen)
         self.commit("set the plan on main")
