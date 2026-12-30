@@ -133,7 +133,9 @@ The checker applies that rule when it gets the Gate 1 payload and the Gate 2 pay
 A gatekeeper packet and an architecture packet are exempt. One agent plans and codes such a packet.
 
 On a gatekeeper packet, the gatekeeper is the worker. The owner signs those verdicts.
-On an architecture packet, the owner is the worker. The gatekeeper signs those verdicts.
+On an architecture packet, the worker role is in `architecture.change_worker_roles`.
+The default is OWNER. The gatekeeper signs those verdicts, unless a planner wrote the packet.
+When a planner wrote the packet, the owner signs the Gate 1 PASS and the Gate 3 approval.
 
 An agent can declare `model.family`. Models of one family have the same training.
 Two settings of one model are one family.
@@ -773,7 +775,9 @@ Its states are `draft`, then `active`, then `archived`.
 
 An edit to the architecture document, a use case, or a state machine is its own packet.
 Set `architecture_change` true.
-The worker role is OWNER.
+The worker role is in `architecture.change_worker_roles`. The default is OWNER only.
+With PLANNER in that list, a planner can write the packet.
+The owner then signs the Gate 1 PASS and the Gate 3 approval of that packet.
 The allowed files are only `architecture.change_paths` and that packet file.
 Do not mix a feature file into that packet.
 The owner approves the pull request.

@@ -228,3 +228,13 @@ flowchart TD
 |---|---|
 | `gate2-local-lane-does-not-provide-the-capability` | The coder is on `local-lane-02`. That lane does not provide `DISPLAY` |
 | `gate2-cloud-lane-takes-a-local-packet` | The coder is on the cloud lane. The packet lane has runtime `LOCAL` |
+
+### Set `architecture-planner`
+
+The set `architecture-planner` is one architecture packet that a planner writes.
+The project values set `architecture.change_worker_roles` to `OWNER` and `PLANNER`.
+The owner signs the Gate 1 PASS and the Gate 3 approval.
+
+| Invalid file | The defect |
+|---|---|
+| `gate1-architecture-pass-not-signed-by-the-owner` | A gatekeeper signs the Gate 1 PASS of an architecture packet that a planner wrote |

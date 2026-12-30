@@ -75,7 +75,7 @@ def packet_errors(payload: dict, packet: dict | None, project: dict) -> list[str
         return _gate1_packet_errors(payload, packet)
     if gate == "G2_CODING":
         return _gate2_packet_errors(payload, packet) + _lane_errors(payload, packet, project)
-    return _gate3_packet_errors(payload, packet)
+    return _gate3_packet_errors(payload, packet, project)
 
 
 def _lane_errors(payload: dict, packet: dict, project: dict) -> list[str]:
@@ -147,7 +147,7 @@ def _gate2_packet_errors(payload: dict, packet: dict) -> list[str]:
     return errors
 
 
-def _gate3_packet_errors(payload: dict, packet: dict) -> list[str]:
+def _gate3_packet_errors(payload: dict, packet: dict, project: dict) -> list[str]:
     if payload.get("verdict") != "MERGE_APPROVED":
         return []
     regression = _dict(_dict(payload.get("test_integrity_audit")).get("regression_test"))
@@ -163,7 +163,24 @@ def _gate3_packet_errors(payload: dict, packet: dict) -> list[str]:
         errors.append("the packet names test_paths but the Gate 3 payload records no tests_hash")
     if recorded and not locked:
         errors.append("the Gate 3 payload records a tests hash but the packet names no test_paths")
+    errors.extend(_architecture_approval_errors(payload, packet, project))
     return errors
+
+
+def _architecture_approval_errors(payload: dict, packet: dict, project: dict) -> list[str]:
+    """When a planner writes an architecture packet, the owner signs the Gate 3 approval."""
+    if payload.get("verdict") != "MERGE_APPROVED":
+        return []
+    if packet.get("architecture_change") is not True:
+        return []
+    if _worker(packet).get("role") != "PLANNER":
+        return []
+    roles = project.get("architecture", {}).get("change_worker_roles", ["OWNER"])
+    if "PLANNER" not in roles:
+        return []
+    if _author(payload).get("role") == "OWNER":
+        return []
+    return ["the owner signs the Gate 3 approval of an architecture packet that a planner wrote"]
 
 
 def chain_errors(payloads: list[dict], project: dict) -> list[str]:
@@ -376,6 +393,8 @@ def _test_author_codes(gate1: dict, gate2: dict) -> bool:
 
 def _one_agent_packet(gate1: dict) -> bool:
     """True for a gatekeeper packet and for an architecture packet."""
+    if gate1.get("architecture_change") is True:
+        return True
     return _worker(gate1).get("role") in payloadrules.PRIVILEGED_ROLES
 
 

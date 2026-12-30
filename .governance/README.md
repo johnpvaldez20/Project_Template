@@ -145,7 +145,8 @@ The order of `fleet.lanes` is the order of preference.
 | `architecture.use_case_catalog` | JSON list of use cases. The schema is `use-cases.schema.json`. |
 | `architecture.state_machines` | JSON list of machines. The schema is `state-machines.schema.json`. |
 | `architecture.deferred_ledger` | Optional. JSON list of deferred work. The schema is `deferred.schema.json`. The path must match `scope.amendment_path_patterns` or a protected pattern. |
-| `architecture.change_paths` | Files that require `architecture_change` true and worker role `OWNER`. |
+| `architecture.change_paths` | Files that require `architecture_change` true. |
+| `architecture.change_worker_roles` | Optional. Roles that can write an architecture packet. The default is `OWNER` only. With `PLANNER` in the list, the owner signs the Gate 1 PASS and the Gate 3 approval of that packet. |
 | `architecture.layers` | Map from layer name to directory paths. Allowed files must match the packet layer. A layer can have more than one path, for example its test directory. |
 | `architecture.layer_exempt_prefixes` | Paths that are not in a layer. An entry that ends with `/` is a directory. Any other entry is one file. The import rules do not apply to these paths. |
 | `architecture.import_rules.allowed` | Map from each layer to the other layers that it can import. The map has no cycle. |

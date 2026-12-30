@@ -170,7 +170,7 @@ An example is in `.governance/README.md`.
 6. Keep one regression test name on each transition and on each forbidden transition.
 7. An edit to those architecture files is its own packet.
 8. Set `architecture_change` true on that packet.
-9. Set the worker role to OWNER.
+9. Set the worker role to a role in `architecture.change_worker_roles`. The default is OWNER.
 10. Do not mix feature files into that packet.
 
 The schemas of the two fixtures are `use-cases.schema.json` and `state-machines.schema.json`.

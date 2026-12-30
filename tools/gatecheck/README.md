@@ -155,7 +155,8 @@ A `revert_only` branch passes only when its diff is the exact inverse of one com
 15. Allowed files sit under the declared layer, except exempt paths.
 16. Each cited constraint, each transition, and each forbidden transition names a regression test.
     The checker counts the transition tests across all packets.
-17. An architecture edit is its own packet and the worker role is OWNER.
+17. An architecture edit is its own packet. The worker role is in `architecture.change_worker_roles`.
+    The default is OWNER only. With PLANNER in the list, the owner signs Gate 1 and Gate 3 of that packet.
 18. Each source file in a layer follows `architecture.import_rules`.
 19. The tree has no forbidden construct from the project file.
 20. The tree has no environment file and no text with the shape of a secret.
