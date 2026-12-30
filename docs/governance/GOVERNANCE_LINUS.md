@@ -154,6 +154,9 @@ The agent declares the family. The checker compares the text. It cannot prove wh
 The project file can name a fleet. The block is `fleet`.
 `fleet.gates` gives each gate to one model family. The three families are different.
 Only `fleet.one_gatekeeper_family` true permits one family on the three gates.
+`fleet.planner` is the model family of the planner. `fleet.qa` is the model family of the QA worker.
+Each of those families differs from the other, from each gate family, and from each lane family.
+The planner of Gate 1 has the planner family. The test author and the QA worker have the QA family.
 The author of a verdict has the family of its gate.
 Only the owner can sign in place of a gate.
 `fleet.lanes` lists the coder lanes.

@@ -280,6 +280,14 @@
           "type": "boolean",
           "description": "Optional. Only the value true permits one model family on the three gates. The default keeps three families."
         },
+        "planner": {
+          "$ref": "common.schema.json#/$defs/model_family",
+          "description": "Optional. The model family of the planner. It differs from fleet.qa, from each gate family, and from each lane family."
+        },
+        "qa": {
+          "$ref": "common.schema.json#/$defs/model_family",
+          "description": "Optional. The model family of the QA worker and of the test author. It differs from fleet.planner, from each gate family, and from each lane family."
+        },
         "lanes": {
           "type": "array",
           "minItems": 1,
