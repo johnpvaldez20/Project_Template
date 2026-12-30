@@ -6,6 +6,8 @@
 Run: python3 -m unittest discover -s tools/gatecheck -v
 """
 
+from __future__ import annotations
+
 import unittest
 
 import gatecheck

@@ -86,6 +86,8 @@ The filled state machine is `docs/design/fixtures/state-machines.json`.
 
 ## Gate commands
 
+The gate checker needs Python 3.9 or later.
+
 ```text
 python3 tools/gatecheck/gatecheck.py
 python3 -m unittest discover -s tools/gatecheck -v

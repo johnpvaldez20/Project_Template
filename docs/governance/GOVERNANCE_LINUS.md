@@ -638,6 +638,7 @@ With a fleet, each lane also has a label: `lane:` plus the lane id.
 
 ## 15. Commands
 
+The gate checker needs Python 3.9 or later.
 Run the commands in `ci.check_commands`.
 
 | Command | Use |

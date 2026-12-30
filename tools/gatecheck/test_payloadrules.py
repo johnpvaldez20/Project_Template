@@ -7,6 +7,8 @@ Each test changes one fact in a valid example. The checker must reject it.
 Run: python3 -m unittest discover -s tools/gatecheck -v
 """
 
+from __future__ import annotations
+
 import copy
 import unittest
 

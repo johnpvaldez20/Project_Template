@@ -5,7 +5,8 @@ SPDX-License-Identifier: LicenseRef-UNSET
 
 # Gate checker
 
-This tool is Python 3 from the standard library.
+This tool needs Python 3.9 or later.
+It uses the standard library only.
 It does not install a third-party package.
 A product language is not required to run the gates.
 It uses Git to list the files and to read a pull request.

@@ -36,6 +36,8 @@ import schema_validate
 import stats
 import treecheck
 
+MIN_PYTHON = (3, 9)
+
 SCHEMAS_DIR = "docs/governance/schemas"
 VALID_DIR = "docs/governance/examples/valid"
 INVALID_DIR = "docs/governance/examples/invalid"
@@ -902,7 +904,16 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def require_python(version_info: tuple | None = None) -> None:
+    """Stop when the interpreter is older than Python 3.9."""
+    info = sys.version_info if version_info is None else version_info
+    if (info[0], info[1]) < MIN_PYTHON:
+        sys.stderr.write("gatecheck.py needs Python 3.9 or later.\n")
+        raise SystemExit(2)
+
+
 def main(argv: list[str] | None = None) -> int:
+    require_python()
     args = _parser().parse_args(argv)
     root = Path(args.root) if args.root else default_root()
     if args.spdx_only:
