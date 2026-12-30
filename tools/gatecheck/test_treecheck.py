@@ -74,9 +74,45 @@ class CiWorkflowTest(WorkflowCase):
             "The red run must print the tests hash."
         )
 
-    def test_step_order_is_free_when_the_tests_are_not_locked(self):
+    def test_scope_step_comes_before_the_test_step_by_position(self):
         self._put_scope_after_test()
-        self.assert_clean()
+        self.assert_fails_with(
+            "the pull request check must run before the test check. "
+            "The red run must print the tests hash."
+        )
+
+    def test_required_check_run_must_be_the_exact_command(self):
+        self.replace(
+            "run: python3 tools/gatecheck/gatecheck.py --pr",
+            "run: python3 tools/gatecheck/gatecheck.py --pr && true",
+        )
+        self.assert_fails_with("required check scope must run the exact command")
+
+    def test_required_check_is_one_step(self):
+        self.replace(
+            "      - name: test\n        run: python3 -m unittest discover -s tools/gatecheck -v\n",
+            "      - name: test\n        run: python3 -m unittest discover -s tools/gatecheck -v\n"
+            "      - name: test\n        run: python3 -m unittest discover -s tools/gatecheck -v\n",
+        )
+        self.assert_fails_with("required check test is one step")
+
+    def test_continue_on_error_fails(self):
+        self.replace(
+            "      - name: test\n        run: python3 -m unittest discover -s tools/gatecheck -v\n",
+            "      - name: test\n        continue-on-error: true\n        run: python3 -m unittest discover -s tools/gatecheck -v\n",
+        )
+        self.assert_fails_with("continue-on-error")
+
+    def test_if_on_the_required_job_fails(self):
+        self.replace("    name: gate\n", "    name: gate\n    if: github.event_name == 'pull_request'\n")
+        self.assert_fails_with("if on the required job")
+
+    def test_expression_in_a_run_value_fails(self):
+        self.replace(
+            "run: python3 tools/gatecheck/gatecheck.py\n",
+            "run: python3 tools/gatecheck/gatecheck.py ${{ github.sha }}\n",
+        )
+        self.assert_fails_with("${{ in a run value")
 
     def _lock_tests(self) -> None:
         def lock(packet):
@@ -91,11 +127,16 @@ class CiWorkflowTest(WorkflowCase):
         )
 
     def _put_scope_after_test(self) -> None:
-        scope = "run: python3 tools/gatecheck/gatecheck.py --pr"
-        test = "run: python3 -m unittest discover -s tools/gatecheck -v"
-        self.replace(scope, "run: PLACEHOLDER")
-        self.replace(test, scope)
-        self.replace("run: PLACEHOLDER", test)
+        scope = (
+            "      - name: scope\n"
+            "        if: github.event_name == 'pull_request'\n"
+            "        run: python3 tools/gatecheck/gatecheck.py --pr\n"
+        )
+        test = (
+            "      - name: test\n"
+            "        run: python3 -m unittest discover -s tools/gatecheck -v\n"
+        )
+        self.replace(scope + "\n" + test, test + "\n" + scope)
 
     def test_job_name_must_be_the_required_check(self):
         self.replace("    name: gate\n", "    name: build\n")

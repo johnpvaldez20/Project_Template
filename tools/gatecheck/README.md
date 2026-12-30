@@ -153,6 +153,9 @@ A `revert_only` branch passes only when its diff is the exact inverse of one com
 12. Top-level names, `CODEOWNERS`, the workflows, and the ruleset file match the project file.
     Each workflow and the work packet form use the YAML subset in `yamlsubset.py`.
     Text outside that subset is an error.
+    Each required check is one step. Its `run` value is the exact command.
+    The checker rejects `continue-on-error`, an `if` on the required job, and `${{` in a `run` value.
+    The `scope` step comes before the `test` step by its position.
 13. Each action is pinned to a full commit SHA. Each workflow has a `permissions` block.
 14. A READY packet and a Gate 1 PASS cite known use cases.
 15. Allowed files sit under the declared layer, except exempt paths.
